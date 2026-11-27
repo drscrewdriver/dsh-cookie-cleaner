@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 (2026-11-28)
+
+**正式版：dsh-cookie-cleaner 完成 TypeScript 重新化（多 rc 阶梯 0.8.0-rc.1..rc.6 → 0.8.0）。行为零变化。**
+
+- host 半 17 个模块从 `src/*.js` 全量迁到 `src/*.ts`（strict）；新增 `tsc → lib/` 构建（NodeNext，保结构多入口），与原有 tsdown 的 `lib/client.js` 共存。`main`/`exports["."]`/`exports["./core"]`/`bin` 与 `dsh.plugin.json#main` 均改指 `lib/`；`src/` 仍随包分发供源码阅读。
+- 18 个测试改读构建产物 `lib/`（`pretest` 先 `build:host`）；CI/release 门禁顺序改为 `build → typecheck → lint → test` 并新增 `git diff --exit-code -- lib` 产物对拍。
+- 零 IO 判定内核（patch-model）的跨半约束由 eslint（`.js` 期）平滑交给 `tests/patch-model-boundary.test.js`（`.ts` 期，扫描源码）。本仓 TS 7.0，typescript-eslint 暂不支持，故 `.ts` 不纳入 eslint。
+- 发布形态不变：包名 / 插件 id (`dsh-cookie-cleaner`) / CLI 命令名 / `./core` 子导出 / `locale/*.json` / `lib/client.js` 契约均保持；新增 devDep `@types/node`。
+- 全量门禁：strict host+client typecheck 0 错；223 pass / 1 skip / 0 fail；`verify:lib` 0；pack 清单 59 文件与预期一致。
+
 ## 0.8.0-rc.6 (2026-11-28)
 
 **收口：host 半构建配置去 `allowJs`/`checkJs` 过渡开关，strict 全覆盖。**
