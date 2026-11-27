@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0-rc.4 (2026-11-28)
+
+**外壳与 CLI TS 化（行为零变化）：index / api-routes / cli / settings-waist → `.ts`。**
+
+- 4 个入口/路由模块改名 `.ts`。宿主交互面（Cordis `ctx`、configEditor、webServer）按 `any` 标注（跨宿主版本形态会变）；`apply(ctx:any, config:any)`、`registerCookieCleanerCommand(ctx:any,…)`、`createPatchGuard` 返回以 `ReturnType<typeof createPatchGuard>` 推导并 `guard!` 窄化。
+- `api-routes` 的 `readJsonBody(req: IncomingMessage)`/`sendJson(res: ServerResponse,…)` 接上 node:http 类型；`registerPatchRoutes` 的 `webServer` 走受控 cast；`statCookiesLive` 选项加索引签名以透传 `userDataRoot` 等剩余项。
+- `cli.ts` 新增 `CliOptions` 接口；`lib/cli.js` 实测保留首行 shebang，`node lib/cli.js --version` 输出包名@版本（ESM 入口仍走 lib/）。
+- `tests/command-contract.test.js` 按名读 `src/index.js`/`src/cli.js` 改为 `.ts`/`.js` 自适应。
+- strict host+client typecheck 0 错；gate 223 pass / 1 skip / 0 fail；`git diff --exit-code -- lib` 为 0；`src/*.js` 降至 4（余 locales 层，Phase 5）。
+
 ## 0.8.0-rc.3 (2026-11-28)
 
 **守卫与 IO 层 TS 化（行为零变化）：patch-guard / runtime-guard / jar-live / legacy-injection → `.ts`。**

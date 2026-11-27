@@ -11,25 +11,25 @@
  *   存储，本插件没有 client 卡，设置面即宿主自动表单。
  * 任何线缺方法都只降级（走 patch 配置 + 默认值），绝不 fatal。
  */
-export function installSettingsWaist(ctx, { ns, Config, base, onSource }) {
-  ctx.inject(['settings'], (sctx) => {
+export function installSettingsWaist(ctx: any, { ns, Config, base, onSource }: { ns: string; Config: unknown; base: () => unknown; onSource: (source: unknown) => void }): void {
+  ctx.inject(['settings'], (sctx: any) => {
     const svc = sctx.settings
     if (typeof svc.installSection === 'function') {
       try {
         svc.installSection(ctx, ns, Config, base(), {
-          setSource: (source) => onSource(source),
+          setSource: (source: unknown) => onSource(source),
           onChange: () => {},
         })
         console.warn(`${ns}: settings via installSection (0.1.2/0.1.5 line)`)
       } catch (e) {
-        console.warn(`${ns}: installSection FAILED:`, e?.stack ?? e)
+        console.warn(`${ns}: installSection FAILED:`, (e as Error)?.stack ?? e)
       }
     } else if (typeof svc.register === 'function') {
       try {
         svc.register(ns, Config, { base: base() })
         console.warn(`${ns}: settings via register (0.1.0/0.1.1 line)`)
       } catch (e) {
-        console.warn(`${ns}: register FAILED:`, e?.stack ?? e)
+        console.warn(`${ns}: register FAILED:`, (e as Error)?.stack ?? e)
       }
     }
     // 其余代际：无需动作。

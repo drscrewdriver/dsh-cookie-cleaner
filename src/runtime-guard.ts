@@ -252,7 +252,7 @@ export function observeCookieHeader(header: string | string[] | undefined): { to
  * @param {{now?:() => number, onObserve?:(info:object)=>void}} [opts]
  * @returns {{dispose:() => void, latest:() => object|undefined}}
  */
-export function installCookieObserver(server: Server | null | undefined, opts: { now?: () => number; onObserve?: (info: object) => void } = {}): { dispose: () => void; latest: () => object | undefined } {
+export function installCookieObserver(server: Server | null | undefined, opts: { now?: () => number; onObserve?: (info: { total: number; minted: number; unique: number; headerBytes: number; at: number }) => void } = {}): { dispose: () => void; latest: () => object | undefined } {
   if (server === undefined || server === null) return { dispose: () => {}, latest: () => undefined }
   const now = opts.now ?? Date.now
   let last: { total: number; minted: number; unique: number; headerBytes: number; at: number } | undefined

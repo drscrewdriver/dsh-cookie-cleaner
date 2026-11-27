@@ -22,7 +22,7 @@ import { MAX_HEADER_BYTES, detectNativeCleanup } from './core.js'
 
 /** Cordis 插件名（与 cordis.patch.yml 的 id 一致）。 */
 export const name = 'cookie-cleaner'
-export const inject = []
+export const inject: string[] = []
 
 /** 默认配置（设置服务不可用时即用此值）。 */
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -61,19 +61,19 @@ export const Config = z.object({
 })
 
 /** volatile 字段/字段级活引用解引出普通值。 */
-export function resolveConfig(config) {
+export function resolveConfig(config: any): Record<string, unknown> {
   if (config === null || typeof config !== 'object') return {}
-  const out = {}
+  const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(config)) {
-    out[key] = value !== null && typeof value === 'object' && typeof value.get === 'function' ? value.get() : value
+    out[key] = value !== null && typeof value === 'object' && typeof (value as { get?: () => unknown }).get === 'function' ? (value as { get: () => unknown }).get() : value
   }
   return out
 }
 
 /** 已知键合并默认值（未知键丢弃）。 */
-function readConfig(config) {
+function readConfig(config: any): Record<string, any> {
   const resolved = resolveConfig(config)
-  const out = { ...DEFAULT_SETTINGS }
+  const out: Record<string, any> = { ...DEFAULT_SETTINGS }
   for (const key of Object.keys(out)) {
     const value = resolved[key]
     if (value !== undefined && value !== null) out[key] = value
@@ -91,7 +91,7 @@ function readConfig(config) {
  * @param {Record<string,string|undefined>} [env]
  * @param {{type?:string, versions?:Record<string,string|undefined>}} [proc]
  */
-export function shouldUseLiveLadder(env = process.env, proc = process) {
+export function shouldUseLiveLadder(env: NodeJS.ProcessEnv = process.env, proc: { type?: string; versions?: Record<string, string | undefined> } = process) {
   const flag = String(env.DSH_COOKIE_LIVE_LADDER ?? '').trim().toLowerCase()
   if (flag === '0' || flag === 'off') return false
   if (flag === '1' || flag === 'on') return true
@@ -102,12 +102,12 @@ export function shouldUseLiveLadder(env = process.env, proc = process) {
  * @param {object} ctx Cordis 上下文。
  * @param {object} [config] patch 行下发的配置。
  */
-export function apply(ctx, config = {}) {
+export function apply(ctx: any, config: any = {}) {
   let current = () => readConfig(config)
   /** 水位观测臂（只读）；由 webServer 注入回调装配，未就绪时为 null。 */
-  let observer = null
+  let observer: { latest?: () => any; dispose?: () => void } | null = null
 
-  const log = (message) => {
+  const log = (message: unknown) => {
     try {
       const logger = typeof ctx.logger === 'function' ? ctx.logger(name) : ctx.logger
       ;(logger?.info ?? logger?.log ?? console.log).call(logger ?? console, message)
@@ -124,12 +124,12 @@ export function apply(ctx, config = {}) {
    * 阶梯只在宿主进程内启用（见 `shouldUseLiveLadder`）：独立 node（测试/脚本）
    * 镜像名匹配不上持库进程，扫全机句柄表是空转（真机实测会让整个测试文件超时）。
    */
-  function readCookieStat(cfg) {
+  function readCookieStat(cfg: any): any {
     let stat
     try {
       stat = statCookies({ userDataRoot: cfg.userDataRoot })
     } catch (e) {
-      return { stat: { verdict: 'error', message: e && e.message ? e.message : String(e) }, ladder: 'plain-error' }
+      return { stat: { verdict: 'error', message: e instanceof Error ? e.message : String(e) }, ladder: 'plain-error' }
     }
     if (stat.reason !== 'busy' || !shouldUseLiveLadder()) return { stat, ladder: 'plain' }
     try {
@@ -137,7 +137,7 @@ export function apply(ctx, config = {}) {
       if (live && live.liveUnavailable !== true) return { stat: live, ladder: 'borrowed' }
       return { stat, ladder: `borrowed-unavailable:${(live && live.liveReason) || 'unknown'}` }
     } catch (e) {
-      return { stat, ladder: `borrowed-error:${(e && e.message) || String(e)}` }
+      return { stat, ladder: `borrowed-error:${(e && (e as Error).message) || String(e)}` }
     }
   }
 
@@ -148,7 +148,7 @@ export function apply(ctx, config = {}) {
    * 磁盘读数只当辅证（它只在优雅退出时落盘，强杀后会是旧快照甚至 0 条）。
    * 没观测到启动 cookie（minted ≤ 0）时完全退回磁盘档，不编造数据。
    */
-  function cookieWaterLevel(cfg) {
+  function cookieWaterLevel(cfg: any): any {
     const disk = readCookieStat(cfg)
     const observed = observer?.latest?.()
     if (observed === undefined || !(observed.minted > 0)) return disk
@@ -187,7 +187,7 @@ export function apply(ctx, config = {}) {
   }
 
   /** 只读现状 + 处置文案。overrides 可临时换档（`mode:'clean'` 只换措辞，仍不写盘）。 */
-  function status(overrides = {}) {
+  function status(overrides: Record<string, unknown> = {}): any {
     const cfg = { ...current(), ...overrides }
     // 设置里显式指定则优先，否则按环境探测（探不到落 zh）。
     const lang = normalize(cfg.lang || '')
@@ -214,15 +214,15 @@ export function apply(ctx, config = {}) {
     ns: name,
     Config,
     base: () => resolveConfig(config),
-    onSource: (source) => {
-      current = () => readConfig(typeof source === 'function' ? source() : source)
+    onSource: (source: unknown) => {
+      current = () => readConfig(typeof source === 'function' ? (source as () => unknown)() : source)
     },
   })
 
   // ── 运行期守护（薄整合自 dsh-auth-cookie-guard）——与 configEditor 解耦：只需 webServer 就绪 ──
   // v0.7.0：退休与抬预算拆成两个独立开关；且**优先让位给官方清理**（见下方 detectNativeCleanup）。
   // **不直接写 SQLite**，不开 session.cookies，只走 HTTP。
-  ctx.inject(['webServer'], (gctx) => {
+  ctx.inject(['webServer'], (gctx: any) => {
     const cfg = current()
     const webServer = typeof gctx.get === 'function' ? gctx.get('webServer') : gctx.webServer
     const server = webServer?.server
@@ -271,8 +271,8 @@ export function apply(ctx, config = {}) {
 
   // ── patch 体检/修复守卫（只在 configEditor 就绪后存在；老线回调不触发，插件其余面照常）──
   /** @type {{check:Function, plan:Function, fix:Function, revert:Function} | undefined} */
-  let guard
-  ctx.inject(['configEditor', 'webServer'], (sctx) => {
+  let guard: ReturnType<typeof createPatchGuard> | undefined
+  ctx.inject(['configEditor', 'webServer'], (sctx: any) => {
     const editor = typeof sctx.get === 'function' ? sctx.get('configEditor') : undefined
     if (editor === undefined) return
     guard = createPatchGuard({ getEditor: () => editor })
@@ -287,13 +287,13 @@ export function apply(ctx, config = {}) {
       // cookie 库现状随体检一起回：只有面板这条走阶梯（普通只读打开不行时才试借句柄快照）。
       cookie: () => cookieWaterLevel(current()).stat,
       // 运行期守护面板臂：读当前生效值 / 写白名单四键（都走本插件自己的 configEditor 行）
-      getGuard: () => guard.readGuard(),
-      setGuard: (patch) => guard.writeGuard(patch),
+      getGuard: () => guard!.readGuard(),
+      setGuard: (patch: any) => guard!.writeGuard(patch),
       // 历史注入残留（v0.7.1）：清理能力以「官方是否已自带 cookie 清理」为准（0.2.2-rc.2+）。
       // 探测每次实时做（外壳可被升级/降级），结果不进缓存——一次 asar 扫描 ~0.7s，
       // 只在用户点开这条时才发生，不拖启动。
-      getLegacy: () => guard.readLegacy({ nativeCleanup: detectNativeCleanup().present }),
-      cleanLegacy: () => guard.cleanLegacy({ nativeCleanup: detectNativeCleanup().present }),
+      getLegacy: () => guard!.readLegacy({ nativeCleanup: detectNativeCleanup().present }),
+      cleanLegacy: () => guard!.cleanLegacy({ nativeCleanup: detectNativeCleanup().present }),
     })
     if (offs.length === 0) return
     sctx.effect(() => () => offs.forEach((off) => { try { off() } catch { /* 已回收 */ } }), `${name}: patch routes`)
@@ -308,7 +308,7 @@ export function apply(ctx, config = {}) {
   }
 
   /** patch 子命令的统一入口（写只发生在这里——用户触发的回调链，不在 HMR 事务内）。 */
-  async function runPatch(sub) {
+  async function runPatch(sub: string): Promise<any> {
     const cfg = current()
     const opts = { targetDays: cfg.guardDays, guardMode: cfg.guardMode }
     if (guard === undefined) {
@@ -344,7 +344,7 @@ export function apply(ctx, config = {}) {
         const { text } = status()
         log(text)
       } catch (e) {
-        log(`现状播报失败: ${e.message}`)
+        log(`现状播报失败: ${(e as Error).message}`)
       }
     }, 2000)
     return () => clearTimeout(timer)
@@ -364,7 +364,7 @@ export function apply(ctx, config = {}) {
  * 每次调用都报错的原因（桅测只记了返回值、没校契约）。现在由
  * `tests/command-contract.test.js` 把这条规则钉住。
  */
-function registerCookieCleanerCommand(ctx, status, runPatch) {
+function registerCookieCleanerCommand(ctx: any, status: any, runPatch: any) {
   try {
     const commands = typeof ctx.get === 'function' ? ctx.get('commands') : undefined
     if (typeof commands?.register !== 'function') return undefined
@@ -372,17 +372,17 @@ function registerCookieCleanerCommand(ctx, status, runPatch) {
       name: 'cookie-cleaner',
       description: '查看 DSH 客户端 cookie 库里的本地登录凭据（dsh-auth-*）并给出清理命令；`patch check|fix|revert|plan` 体检/修复 profile 的 cordis.patch.yml（只改 cookie 有效期）。',
       input: { hint: '[status|clean] | patch [check|fix|revert|plan]' },
-      handler: async (invocation) => {
+      handler: async (invocation: any) => {
         const tokens = String(invocation?.rawInput ?? '').trim().split(/\s+/).filter(Boolean)
         const wantsJson = tokens.includes('--json')
         // 输出契约（dsh-tui notice 单块）：单行 ≤100、总行 ≤40（超出给提示）。
-        const clipOut = (text) => {
+        const clipOut = (text: unknown) => {
           const lines = String(text ?? '').split('\n').map((line) => line.replace(/\s+$/, ''))
           const clipped = lines.map((line) => (line.length <= 100 ? line : `${line.slice(0, 99)}…`))
           if (clipped.length <= 40) return clipped.join('\n')
           return [...clipped.slice(0, 39), `… 还有 ${clipped.length - 39} 行`].join('\n')
         }
-        const reply = (kind, sub, text, data) => {
+        const reply = (kind: 'success' | 'error', sub: string, text: string, data?: any) => {
           const clipped = clipOut(text)
           if (!wantsJson) return { kind, text: clipped }
           const payload = kind === 'error'
@@ -415,12 +415,12 @@ function registerCookieCleanerCommand(ctx, status, runPatch) {
             headerBytes: stat && stat.header && stat.header.bytes,
           })
         } catch (e) {
-          return reply('error', tokens[0] ?? 'status', `cookie-cleaner 失败: ${e && e.message ? e.message : String(e)}`)
+          return reply('error', tokens[0] ?? 'status', `cookie-cleaner 失败: ${e instanceof Error ? e.message : String(e)}`)
         }
       },
     })
   } catch (e) {
-    if (!/cannot get property "commands" without inject/.test(String(e?.message ?? e))) throw e
+    if (!/cannot get property "commands" without inject/.test(String((e as Error)?.message ?? e))) throw e
     return undefined
   }
 }

@@ -23,6 +23,9 @@ import { cookieLiveText, patchReportText } from './report.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
+/** 解析后的 CLI 选项。 */
+interface CliOptions { clean: boolean; expiredOnly: boolean; olderThan: number; dryRun: boolean; noBackup: boolean; noVacuum: boolean; db: string; lang: string; help: boolean; version: boolean; command: string; sub: string; profile: string; patchFile: string; targetDays: number }
+
 function usage() {
   return `dsh-cookie-cleaner — 清理 DSH 客户端留在 cookie 库里的本地登录凭据（dsh-auth-*）
 
@@ -55,13 +58,13 @@ patch 体检（profile 的 cordis.patch.yml 结构，不碰 cookie 库）：
 }
 
 /** DSH home（与 patch-guard 同式，不重复一套平台规则）。 */
-function dshHomeOf(env) {
+function dshHomeOf(env: NodeJS.ProcessEnv): string {
   const explicit = String(env.DSH_HOME ?? '').trim()
   return explicit !== '' ? explicit : path.join(os.homedir(), '.dsh')
 }
 
-function parseArgs(argv) {
-  const options = { clean: false, expiredOnly: false, olderThan: 0, dryRun: false, noBackup: false, noVacuum: false, db: '', lang: '', help: false, version: false, command: '', sub: 'check', profile: 'desktop', patchFile: '', targetDays: 1 }
+function parseArgs(argv: string[]): CliOptions | undefined {
+  const options: CliOptions = { clean: false, expiredOnly: false, olderThan: 0, dryRun: false, noBackup: false, noVacuum: false, db: '', lang: '', help: false, version: false, command: '', sub: 'check', profile: 'desktop', patchFile: '', targetDays: 1 }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === '--clean') options.clean = true
@@ -103,7 +106,7 @@ function parseArgs(argv) {
 }
 
 /** patch 子命令的离线路径：只读文件，**绝不写 profile**（写只属于面板/宿主命令）。 */
-function runPatch(options) {
+function runPatch(options: CliOptions) {
   const file = options.patchFile !== ''
     ? path.resolve(options.patchFile)
     : path.join(dshHomeOf(process.env), 'profiles', options.profile, 'cordis.patch.yml')
@@ -137,7 +140,7 @@ function runPatch(options) {
  * 那是宿主运行期的能力；离线进程直改 profile 会绕过校验，正是本插件一直避免的做法。
  * 所以离线只给"有/没有 + 原表达式 + 该怎么做"，写留给面板或命令面。
  */
-function runLegacy(options) {
+function runLegacy(options: CliOptions) {
   const file = options.patchFile !== ''
     ? path.resolve(options.patchFile)
     : path.join(dshHomeOf(process.env), 'profiles', options.profile, 'cordis.patch.yml')
@@ -153,8 +156,8 @@ function runLegacy(options) {
     return
   }
   const row = findOverrideRow(read.parsed, 'webserver')
-  const port = row?.config?.port
-  const hit = port !== null && typeof port === 'object' && typeof port.__jsExpr === 'string'
+  const port = row?.config?.port as { __jsExpr?: string } | undefined
+  const hit = port !== null && port !== undefined && typeof port === 'object' && typeof port.__jsExpr === 'string'
     ? /^\s*ctx\.webStartup\.port\s*\?\?\s*(\+?\s*\d+)\s*$/.exec(port.__jsExpr)
     : null
   if (hit === null) {
@@ -162,7 +165,7 @@ function runLegacy(options) {
     return
   }
   process.stdout.write(
-    `发现历史注入残留：webserver.port = !!js ${port.__jsExpr}\n`
+    `发现历史注入残留：webserver.port = !!js ${port?.__jsExpr}\n`
     + `  这是旧版 dsh-cookie-cleaner 的「应用端口」动作写的（0.2.1 起该能力已删除）。\n`
     + `  现在生效的就是你钉的 ${hit[1].replace(/[+\s]/g, '')}，启动层传来的 --port 压不动它。\n`
     + `  清理：在面板「历史注入」处点清理（需宿主 0.2.2-rc.2+，官方已接管 cookie 清理），\n`
@@ -185,7 +188,7 @@ function main() {
       const pkg = JSON.parse(readFileSync(path.join(HERE, '..', 'package.json'), 'utf8'))
       process.stdout.write(`${pkg.name}@${pkg.version}\n`)
     } catch (e) {
-      process.stderr.write(`读不到 package.json：${String(e && e.message ? e.message : e)}\n`)
+      process.stderr.write(`读不到 package.json：${String(e instanceof Error ? e.message : e)}\n`)
       process.exitCode = 1
     }
     return
@@ -238,7 +241,7 @@ function main() {
       noVacuum: options.noVacuum,
       explicitPath,
       env,
-    })
+    }) as any
     if (result.ok === false) {
       process.stderr.write(result.message + '\n')
       process.exitCode = 1
@@ -264,17 +267,18 @@ function main() {
     lines.push(msg('untouched', {}))
     process.stdout.write(lines.join('\n') + '\n')
   } catch (e) {
-    const busy = e && (e.code === 'cookie-busy' || e.code === 'cookie-permission')
-    process.stderr.write((busy ? '' : msg('cleanFailed', {})) + (e && e.message ? e.message : String(e)) + '\n')
+    const err = e as (NodeJS.ErrnoException & { message?: string })
+    const busy = err && (err.code === 'cookie-busy' || err.code === 'cookie-permission')
+    process.stderr.write((busy ? '' : msg('cleanFailed', {})) + (err && err.message ? err.message : String(e)) + '\n')
     process.exitCode = 1
   }
 }
 
 /** 取当前语言的词条（core 内部也按同一语言出文案，保持一致）。 */
-function msg(key, vars) {
+function msg(key: string, vars: Record<string, string | number | undefined>) {
   return translator(core.activeLang())(key, vars)
 }
-function nextLine(key, vars) {
+function nextLine(key: string, vars: Record<string, string | number | undefined>) {
   return msg(key, vars)
 }
 

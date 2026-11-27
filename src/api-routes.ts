@@ -16,7 +16,9 @@
 export const NS = 'dsh-cookie-cleaner'
 
 /** 桥路由：体检 / 修复 / 回滚 + 运行期守护读/写。（端口写入面板不提供，不开端点） */
-export function bridgeRoutesFor(ns = NS) {
+import type { IncomingMessage, ServerResponse } from 'node:http'
+
+export function bridgeRoutesFor(ns: string = NS) {
   return Object.freeze({
     check: `/api/${ns}/patch/check`,
     fix: `/api/${ns}/patch/fix`,
@@ -31,17 +33,17 @@ export function bridgeRoutesFor(ns = NS) {
 
 const MAX_BODY_BYTES = 64 * 1024
 
-function sendJson(res, code, body) {
+function sendJson(res: ServerResponse, code: number, body: unknown): void {
   res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' })
   res.end(JSON.stringify(body))
 }
 
 /** 读 JSON body（有上限，超限直接拒——面板不该发大东西）。 */
-function readJsonBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = []
+function readJsonBody(req: IncomingMessage): Promise<any> {
+  return new Promise<any>((resolve, reject) => {
+    const chunks: Buffer[] = []
     let size = 0
-    req.on('data', (chunk) => {
+    req.on('data', (chunk: Buffer) => {
       size += chunk.length
       if (size > MAX_BODY_BYTES) {
         reject(new Error('body too large'))
@@ -52,7 +54,7 @@ function readJsonBody(req) {
     req.on('end', () => {
       if (chunks.length === 0) { resolve({}); return }
       try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))) }
-      catch (e) { reject(new Error(`invalid json body: ${e.message}`)) }
+      catch (e) { reject(new Error(`invalid json body: ${(e as Error).message}`)) }
     })
     req.on('error', reject)
   })
@@ -64,7 +66,7 @@ function readJsonBody(req) {
  * 读不到才只给 verdict/reason，不能谎报条数。
  * @param {() => any} [stat]
  */
-export function cookieBrief(stat) {
+export function cookieBrief(stat: (() => any) | undefined): Record<string, unknown> | undefined {
   if (typeof stat !== 'function') return undefined
   try {
     const s = stat()
@@ -92,25 +94,26 @@ export function cookieBrief(stat) {
  * @param {{lang?:string, targetDays?:number, guardMode?:string, cookie?:() => any}} [defaults] 宿主设置里的默认档
  * @returns {Array<() => void>} 注销函数
  */
-export function registerPatchRoutes(webServer, guard, defaults = {}) {
-  const register = typeof webServer?.register === 'function' ? webServer.register.bind(webServer) : undefined
+export function registerPatchRoutes(webServer: unknown, guard: { check: (o: any) => any; plan?: (o: any) => any; fix: (o: any) => Promise<any>; revert: () => Promise<any> }, defaults: { ns?: string; lang?: string; targetDays?: number; guardMode?: string; cookie?: () => any; getGuard?: () => any; setGuard?: (b: any) => any; getLegacy?: () => any; cleanLegacy?: () => any } = {}): any[] {
+  const ws = webServer as { register?: (...a: any[]) => any } | undefined
+  const register = typeof ws?.register === 'function' ? ws.register.bind(ws) : undefined
   if (register === undefined) return []
   const routes = bridgeRoutesFor(defaults.ns ?? NS)
-  const offs = []
+  const offs: any[] = []
 
   /** 统一的一跳：POST-only、参数从 body 取、异常包成结构化错误。 */
-  const endpoint = (path, run) => {
+  const endpoint = (path: string, run: (options: any, body: any) => any) => {
     offs.push(register({
       kind: 'exact',
       path,
-      handler: (rawReq, rawRes) => {
+      handler: (rawReq: IncomingMessage, rawRes: ServerResponse) => {
         const req = rawReq
         const res = rawRes
         if (req.method !== 'POST') {
           sendJson(res, 405, { ok: false, code: 'method-not-allowed' })
           return
         }
-        readJsonBody(req).then(async (body) => {
+        readJsonBody(req).then(async (body: any) => {
           const options = {
             targetDays: Number.isInteger(body?.targetDays) && body.targetDays >= 1 ? body.targetDays : defaults.targetDays,
             guardMode: body?.guardMode === 'expression' ? 'expression' : defaults.guardMode,
@@ -118,21 +121,21 @@ export function registerPatchRoutes(webServer, guard, defaults = {}) {
           }
           const value = await run(options, body)
           sendJson(res, 200, { ok: true, value })
-        }).catch((e) => {
-          sendJson(res, 200, { ok: false, code: 'internal', message: String(e && e.message ? e.message : e) })
+        }).catch((e: unknown) => {
+          sendJson(res, 200, { ok: false, code: 'internal', message: String(e instanceof Error ? e.message : e) })
         })
       },
     }))
   }
 
-  endpoint(routes.check, (options) => {
+  endpoint(routes.check, (options: any) => {
     const result = guard.check(options)
     const cookie = cookieBrief(defaults.cookie)
     // 目标寿命跟结果同屏：面板要说清「修复按钮写的是哪个值」，不让用户去猜设置里那一格
     const withTarget = { ...result, targetDays: options.targetDays ?? defaults.targetDays }
     return cookie === undefined ? withTarget : { ...withTarget, cookie }
   })
-  endpoint(routes.fix, (options) => guard.fix(options))
+  endpoint(routes.fix, (options: any) => guard.fix(options))
   endpoint(routes.revert, () => guard.revert())
   // 运行期守护：读当前生效值 / 写入白名单四键（走 guard 的 configEditor 编辑通道）
   endpoint(routes.guardGet, () => (typeof defaults.getGuard === 'function' ? defaults.getGuard() : { available: false }))

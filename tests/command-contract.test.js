@@ -168,7 +168,11 @@ test('commands 服务缺席时静默降级（headless 线不得 fatal）', () =>
 //    只在优雅退出时落盘，强杀后是旧快照甚至 0 条），把“没落盘”误报成“没有 cookie”。
 // 现在：观测臂无条件挂，水位优先级 = 请求头观测 > 借句柄快照 > 普通只读。
 test('水位接线：观测臂无条件挂，命令面/面板与它同源', () => {
-  const src = (name) => fs.readFileSync(path.join(import.meta.dirname, '..', 'src', name), 'utf8')
+  const src = (name) => {
+    const base = path.join(import.meta.dirname, '..', 'src', name)
+    const ts = base.replace(/\.js$/, '.ts')
+    return fs.readFileSync(fs.existsSync(ts) ? ts : base, 'utf8')
+  }
   const index = src('index.js')
   const cli = src('cli.js')
   const observerAt = index.indexOf('observer = installCookieObserver(server')

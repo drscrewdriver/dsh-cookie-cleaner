@@ -641,7 +641,7 @@ const liveCache = { at: Number.NEGATIVE_INFINITY, path: '', outcome: undefined }
  * - 扫全机句柄表不免费：同一个库 60 秒内复用上一次结果，失败也至少隔 5 秒再试。
  * @param {{read?:Function, snapshot?:Function, now?:()=>number, cacheMs?:number, minGapMs?:number, platform?:string, cache?:object}} [options] 余下选项透给读数函数
  */
-export function statCookiesLive(options: { read?: (o: Record<string, unknown>) => StatSnapshot; snapshot?: (o: { filePath: string; now: () => number }) => SnapshotResult | undefined; now?: () => number; cacheMs?: number; minGapMs?: number; platform?: string; cache?: { at: number; path: string; outcome?: Record<string, unknown> } } = {}) {
+export function statCookiesLive(options: { read?: (o: Record<string, unknown>) => StatSnapshot; snapshot?: (o: { filePath: string; now: () => number }) => SnapshotResult | undefined; now?: () => number; cacheMs?: number; minGapMs?: number; platform?: string; cache?: { at: number; path: string; outcome?: Record<string, unknown> }; [k: string]: unknown } = {}) {
   const {
     read = statCookies, snapshot = snapshotThroughHandle, now = () => Date.now(),
     cacheMs = LIVE_CACHE_MS, minGapMs = LIVE_MIN_GAP_MS, platform = process.platform,
