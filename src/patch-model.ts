@@ -24,7 +24,7 @@ export interface Finding { code: string; level: Level; params: Record<string, un
 export interface OverrideRow { name?: string; config?: Record<string, unknown> }
 export interface AssessInput {
   rowId: 'connection' | 'webserver'
-  entryFound: boolean
+  entryFound?: boolean
   overrideRow?: OverrideRow
   inherited?: Record<string, unknown>
   effective?: Record<string, unknown>

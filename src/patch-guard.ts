@@ -16,15 +16,22 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { MANAGED_ROWS, aggregateAll, assessRow, nextConfigFor } from './patch-model.js'
+import type { AssessResult, Level } from './patch-model.js'
 import { findOverrideRow, parsePatchText, readPatchFile } from './patch-read.js'
+import type { ParseResult } from './patch-read.js'
 import { canCleanLegacy, findLegacyInjection, withoutLegacyInjection } from './legacy-injection.js'
+
+/** 宿主一方 configEditor 服务（只取本模块用到的方法，形态跨宿主版本会变 → any）。 */
+type ConfigEditor = any
+/** 依赖注入面（均给单测/CLI 侧留了替身入口）。 */
+interface GuardDeps { getEditor: () => ConfigEditor; fs?: typeof fs; env?: NodeJS.ProcessEnv; homeDir?: string; targetDays?: number; guardMode?: 'literal' | 'expression'; wait?: (ms: number) => Promise<void>; now?: () => number }
 
 /** 嵌套事务错误：热重载期间的正常现象，不是配置问题。 */
 const NESTED_ERROR = /HMR transactions cannot be nested/i
 const SNAPSHOT_DIR = 'cookie-cleaner'
 
 /** DSH home（快照落这里，与 profile 目录解耦，删格不丢回滚能力）。 */
-export function dshHome(env = process.env, homedir = os.homedir()) {
+export function dshHome(env: NodeJS.ProcessEnv = process.env, homedir = os.homedir()): string {
   const explicit = String(env.DSH_HOME ?? '').trim()
   return explicit !== '' ? explicit : path.join(homedir, '.dsh')
 }
@@ -36,24 +43,24 @@ export function dshHome(env = process.env, homedir = os.homedir()) {
  * 会把**别的 profile** 的旧 config 写进当前 profile。所有一旧的全局快照不再读。
  * 判据取 profile 目录名（`<home>/profiles/<name>/cordis.patch.yml`），推不出就用父目录名。
  */
-export function snapshotKey(profileFile = '') {
+export function snapshotKey(profileFile = ''): string {
   const parts = String(profileFile).split(/[\\/]+/).filter(Boolean)
   const at = parts.lastIndexOf('profiles')
   if (at >= 0 && parts[at + 1] !== undefined) return String(parts[at + 1])
   return parts.length > 1 ? String(parts[parts.length - 2]) : 'default'
 }
 
-export function snapshotFile(homeDir = dshHome(), profileFile = '') {
+export function snapshotFile(homeDir = dshHome(), profileFile = ''): string {
   return path.join(homeDir, SNAPSHOT_DIR, `patch-snapshot--${snapshotKey(profileFile)}.json`)
 }
 
 /** 深拷贝成 JSON 安全形态（`{__jsExpr}` 是普通对象，能直接过 JSON）。 */
-function plain(value) {
+function plain(value: unknown): any {
   if (value === undefined) return undefined
   try { return JSON.parse(JSON.stringify(value)) } catch { return undefined }
 }
 
-function readSnapshot(file, fsModule) {
+function readSnapshot(file: string, fsModule: typeof fs): any {
   try {
     const raw = JSON.parse(fsModule.readFileSync(file, 'utf8'))
     if (raw === null || typeof raw !== 'object') return undefined
@@ -68,7 +75,7 @@ function readSnapshot(file, fsModule) {
 }
 
 /** 把新一次的“写前值”并写入快照（cookie 寿命与端口是两个独立动作，各自回到各自的前值）。 */
-function keepSnapshotRow(file, rowId, data, fsModule) {
+function keepSnapshotRow(file: string, rowId: string, data: any, fsModule: typeof fs) {
   const base = readSnapshot(file, fsModule) ?? { version: 2, rows: {} }
   base.rows = { ...base.rows, [rowId]: data }
   base.profile = data.profile ?? base.profile
@@ -76,7 +83,7 @@ function keepSnapshotRow(file, rowId, data, fsModule) {
   writeSnapshot(file, base, fsModule)
 }
 
-function writeSnapshot(file, data, fsModule) {
+function writeSnapshot(file: string, data: unknown, fsModule: typeof fs) {
   fsModule.mkdirSync(path.dirname(file), { recursive: true })
   fsModule.writeFileSync(file, JSON.stringify(data, null, 2), 'utf8')
 }
@@ -94,29 +101,29 @@ function writeSnapshot(file, data, fsModule) {
  *   now?: () => number,
  * }} deps
  */
-export function createPatchGuard(deps) {
+export function createPatchGuard(deps: GuardDeps) {
   const {
     getEditor,
     fs: fsModule = fs,
     env = process.env,
     homeDir = dshHome(env),
-    wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
     now = () => Date.now(),
   } = deps
   /** 可覆盖的目标档位由调用方（命令/路由）每次传入，避免守卫里存状态。 */
   const state = { homeDir }
   /** 快照路径按**当前 profile** 算（documentPath 只有 editor 就绪后才知道，不能构造时定死）。 */
-  function snapFile() {
+  function snapFile(): string {
     const ce = getEditor()
     const doc = ce !== undefined && typeof ce.documentPath === 'string' ? ce.documentPath : ''
     return snapshotFile(homeDir, doc)
   }
 
   /** 组合 configEditor 的运行态与 profile 文件的字面态，喂给内核。 */
-  function buildInput(rowId, ce, options) {
-    const spec = MANAGED_ROWS[rowId]
-    const entry = ce.entries().find((item) => item.options.id === spec.id)
-    const configuration = (typeof ce.configuration === 'function' ? ce.configuration() : []).find((row) => row.entry.options.id === spec.id)
+  function buildInput(rowId: string, ce: ConfigEditor, options: any): any {
+    const spec = MANAGED_ROWS[rowId as 'connection' | 'webserver']
+    const entry = ce.entries().find((item: any) => item.options.id === spec.id)
+    const configuration = (typeof ce.configuration === 'function' ? ce.configuration() : []).find((row: any) => row.entry.options.id === spec.id)
     const profileFile = ce.documentPath
     const profileRead = readPatchFileWith(fsModule, profileFile)
     const homeRead = readPatchFileWith(fsModule, path.join(state.homeDir, 'cordis.patch.yml'))
@@ -143,7 +150,7 @@ export function createPatchGuard(deps) {
     }
   }
 
-  function check(options = {}) {
+  function check(options: { targetDays?: number; guardMode?: 'literal' | 'expression' } = {}): any {
     const ce = getEditor()
     if (ce === undefined || typeof ce.entries !== 'function') {
       return { level: 'skipped', reason: 'no-config-editor', rows: [], documentPath: '' }
@@ -164,17 +171,17 @@ export function createPatchGuard(deps) {
   }
 
   /** 只给用户看的粘贴块（webserver 行、以及 CLI 侧无法写时的处方）。 */
-  function plan(options = {}) {
+  function plan(options: { targetDays?: number; guardMode?: 'literal' | 'expression' } = {}): any {
     const result = check(options)
     const ce = getEditor()
     if (ce === undefined) return { ...result, blocks: [] }
     // 有偏差的行要给粘贴块；**表达式被抄成字面量**的行也算（它不改档位，但只有这里能提）。
     const blocks = result.rows
-      .filter((row) => row.findings.length > 0 || (row.exprFrozen ?? []).length > 0)
-      .map((row) => {
-        const spec = MANAGED_ROWS[row.rowId]
-        const entry = ce.entries().find((item) => item.options.id === spec.id)
-        const configuration = (ce.configuration() ?? []).find((item) => item.entry.options.id === spec.id)
+      .filter((row: any) => row.findings.length > 0 || (row.exprFrozen ?? []).length > 0)
+      .map((row: any) => {
+        const spec = MANAGED_ROWS[row.rowId as 'connection' | 'webserver']
+        const entry = ce.entries().find((item: any) => item.options.id === spec.id)
+        const configuration = (ce.configuration() ?? []).find((item: any) => item.entry.options.id === spec.id)
         return {
           rowId: row.rowId,
           writable: spec.writable,
@@ -185,33 +192,33 @@ export function createPatchGuard(deps) {
     return { ...result, documentPath: ce.documentPath ?? '', blocks }
   }
 
-  function nextBlockFor(rowId, inherited, current, options) {
+  function nextBlockFor(rowId: string, inherited: Record<string, unknown>, current: Record<string, unknown>, options: { guardMode?: 'literal' | 'expression'; targetDays?: number }): string {
     // 表达式档：把 bundle 层原有的表达式还原回去（表达式串取自 inherited，绝不硬编码）
     const merged = { ...inherited, ...current }
     if (options.guardMode === 'expression') {
       for (const [key, value] of Object.entries(inherited)) {
-        if (value !== null && typeof value === 'object' && typeof value.__jsExpr === 'string') merged[key] = value
+        if (value !== null && typeof value === 'object' && typeof (value as { __jsExpr?: unknown }).__jsExpr === 'string') merged[key] = value
       }
     }
     if (rowId === 'connection' && options.targetDays !== undefined) merged.cookieMaxAgeDays = options.targetDays
     return renderBlock(rowId, merged)
   }
 
-  async function attemptEdit(entry, next) {
+  async function attemptEdit(entry: any, next: unknown) {
     const ce = getEditor()
     try {
       await ce.edit(entry, () => next)
       return { ok: true, nested: false }
     } catch (e) {
-      const message = String(e && e.message ? e.message : e)
+      const message = String(e instanceof Error ? e.message : e)
       if (!NESTED_ERROR.test(message)) return { ok: false, message, nested: false }
       // P12：热重载正在进行，退避一次再试；仍失败就如实报「稍后再点」，不谎报成功
       await wait(400)
       try {
-        await ce.edit(ce.entries().find((row) => row.options.id === entry.options.id), () => next)
+        await ce.edit(ce.entries().find((row: any) => row.options.id === entry.options.id), () => next)
         return { ok: true, nested: true, retried: true }
       } catch (e2) {
-        return { ok: false, message: String(e2 && e2.message ? e2.message : e2), nested: true }
+        return { ok: false, message: String(e2 instanceof Error ? e2.message : e2), nested: true }
       }
     }
   }
@@ -220,20 +227,20 @@ export function createPatchGuard(deps) {
    * 修复：把 connection 行的 cookieMaxAgeDays 拉到目标档，其余键按运行态原样保留。
    * 判定为不可动作（P2/P4/P6/P10/P11）时**一次都不写**。
    */
-  async function fix(options = {}) {
+  async function fix(options: { targetDays?: number; guardMode?: 'literal' | 'expression' } = {}): Promise<any> {
     const result = check(options)
-    const target = result.rows.find((row) => row.rowId === MANAGED_ROWS.connection.id)
+    const target = result.rows.find((row: any) => row.rowId === MANAGED_ROWS.connection.id)
     if (target === undefined) return { kind: 'blocked', reason: 'no-connection-row', result }
     if (!target.actionable) {
-      return { kind: 'blocked', codes: target.findings.map((f) => f.code), level: target.level, result }
+      return { kind: 'blocked', codes: target.findings.map((f: any) => f.code), level: target.level, result }
     }
     const ce = getEditor()
-    const entry = ce.entries().find((row) => row.options.id === MANAGED_ROWS.connection.id)
+    const entry = ce.entries().find((row: any) => row.options.id === MANAGED_ROWS.connection.id)
     if (entry === undefined) return { kind: 'blocked', codes: ['P10'], result }
 
     const before = plain(entry.options.config ?? {})
     const spec = MANAGED_ROWS.connection
-    const configuration = (ce.configuration() ?? []).find((row) => row.entry.options.id === spec.id)
+    const configuration = (ce.configuration() ?? []).find((row: any) => row.entry.options.id === spec.id)
     const { next, changed } = nextConfigFor({
       current: entry.options.config ?? {},
       targetDays: options.targetDays ?? 1,
@@ -249,7 +256,7 @@ export function createPatchGuard(deps) {
       keepSnapshotRow(snapFile(), spec.id, { name: spec.name, profile: snapshotKey(ce.documentPath ?? ''), config: before, at: now(), generatedAt: new Date(now()).toISOString(), targetDays: options.targetDays ?? 1 }, fsModule)
     } catch { /* 快照失败不影响已落盘的修复，只是少了回滚 */ }
 
-    const after = ce.entries().find((row) => row.options.id === spec.id)
+    const after = ce.entries().find((row: any) => row.options.id === spec.id)
     const effective = after?.options?.config?.cookieMaxAgeDays
     const applied = effective === (options.targetDays ?? 1)
     // 写成功后回传**重新体检**的结果：把写前的 `result` 丢给面板会让它显示“已写入”同时
@@ -259,18 +266,18 @@ export function createPatchGuard(deps) {
   }
 
   /** 回到写之前的配置（快照按行存，一次回滚把各行各自回前值；缺失就明说，不猜）。 */
-  async function revert() {
+  async function revert(): Promise<any> {
     const ce = getEditor()
     if (ce === undefined || typeof ce.edit !== 'function') return { kind: 'no-editor' }
     const snapshot = readSnapshot(snapFile(), fsModule)
     if (snapshot === undefined || Object.keys(snapshot.rows ?? {}).length === 0) return { kind: 'no-snapshot', snapshotFile: snapFile() }
 
-    const restored = []
-    const failed = []
-    let lastChanged = []
-    let connEffective
-    for (const [rowId, saved] of Object.entries(snapshot.rows)) {
-      const entry = ce.entries().find((row) => row.options.id === rowId)
+    const restored: string[] = []
+    const failed: Array<{ rowId: string; code?: string; message?: string }> = []
+    let lastChanged: string[] = []
+    let connEffective: unknown
+    for (const [rowId, saved] of (Object.entries(snapshot.rows) as Array<[string, any]>)) {
+      const entry = ce.entries().find((row: any) => row.options.id === rowId)
       if (entry === undefined) { failed.push({ rowId, code: 'P10' }); continue }
       const current = plain(entry.options.config ?? {})
       const written = await attemptEdit(entry, saved.config)
@@ -278,7 +285,7 @@ export function createPatchGuard(deps) {
       restored.push(rowId)
       lastChanged = diffKeys(current, saved.config)
       if (rowId === MANAGED_ROWS.connection.id) {
-        connEffective = ce.entries().find((row) => row.options.id === rowId)?.options?.config?.cookieMaxAgeDays
+        connEffective = ce.entries().find((row: any) => row.options.id === rowId)?.options?.config?.cookieMaxAgeDays
       }
     }
     if (restored.length === 0) return { kind: 'failed', message: failed[0]?.message ?? 'nothing restored', failed }
@@ -302,7 +309,7 @@ export function createPatchGuard(deps) {
   function guardEntry() {
     const ce = getEditor()
     if (ce === undefined || typeof ce.entries !== 'function') return undefined
-    return ce.entries().find((row) => row.options.id === OWN_ROW_ID || row.options.name === 'dsh-cookie-cleaner')
+    return ce.entries().find((row: any) => row.options.id === OWN_ROW_ID || row.options.name === 'dsh-cookie-cleaner')
   }
   /** 读当前生效的守护配置（拿不到行就 available:false，不编造默认值当生效态）。 */
   function readGuard() {
@@ -332,7 +339,7 @@ export function createPatchGuard(deps) {
     }
   }
   /** 写守护配置（只动白名单键，其余 config 原样保留；无变化不写）。 */
-  async function writeGuard(patch = {}) {
+  async function writeGuard(patch: { retireStale?: boolean; raiseHeaderBudget?: boolean; runtimeGuard?: boolean; maxHeaderBytes?: number; keep?: number; retireAbove?: number } = {}): Promise<any> {
     const entry = guardEntry()
     if (entry === undefined) return { kind: 'no-entry' }
     const current = entry.options.config ?? {}
@@ -358,14 +365,14 @@ export function createPatchGuard(deps) {
    *
    * @param {{nativeCleanup?: boolean}} [options] 官方是否已自带 cookie 清理（0.2.2-rc.2+ 的事实判据）
    */
-  function readLegacy(options = {}) {
+  function readLegacy(options: { nativeCleanup?: boolean } = {}): any {
     const ce = getEditor()
     if (ce === undefined || typeof ce.entries !== 'function') return { available: false, found: false }
     const spec = MANAGED_ROWS.webserver
-    const entry = ce.entries().find((row) => row.options.id === spec.id)
+    const entry = ce.entries().find((row: any) => row.options.id === spec.id)
     if (entry === undefined) return { available: true, found: false, rowFound: false }
     const configuration = (typeof ce.configuration === 'function' ? ce.configuration() : [])
-      .find((row) => row.entry.options.id === spec.id)
+      .find((row: any) => row.entry.options.id === spec.id)
     const hit = findLegacyInjection({
       rowId: spec.id,
       current: plain(entry.options.config ?? {}),
@@ -390,14 +397,14 @@ export function createPatchGuard(deps) {
    *
    * @param {{nativeCleanup?: boolean}} [options]
    */
-  async function cleanLegacy(options = {}) {
+  async function cleanLegacy(options: { nativeCleanup?: boolean } = {}): Promise<any> {
     const state = readLegacy(options)
     if (state.available === false) return { kind: 'no-editor', state }
     if (state.found !== true) return { kind: 'nothing-to-clean', state }
     if (state.cleanupSupported !== true) return { kind: 'unsupported-host', state }
     const ce = getEditor()
     const spec = MANAGED_ROWS.webserver
-    const entry = ce.entries().find((row) => row.options.id === spec.id)
+    const entry = ce.entries().find((row: any) => row.options.id === spec.id)
     if (entry === undefined) return { kind: 'no-entry', state }
     const before = plain(entry.options.config ?? {})
     const { next, changed } = withoutLegacyInjection({ current: before })
@@ -414,7 +421,7 @@ export function createPatchGuard(deps) {
         reason: 'legacy-injection',
       }, fsModule)
     } catch { /* 快照失败不影响已落盘的清理，只是少了回滚 */ }
-    const after = ce.entries().find((row) => row.options.id === spec.id)
+    const after = ce.entries().find((row: any) => row.options.id === spec.id)
     return {
       kind: 'cleaned',
       changed,
@@ -435,7 +442,7 @@ export function createPatchGuard(deps) {
  * 与面板共用同一个 `assessRow`，绝不另开一套判定。
  * @param {{profileFile:string, homeFile?:string, targetDays?:number, fs?:typeof import('node:fs')}} options
  */
-export function offlineCheck(options) {
+export function offlineCheck(options: { profileFile: string; homeFile?: string; targetDays?: number; fs?: typeof fs }): any {
   const { profileFile, homeFile = path.join(dshHome(), 'cordis.patch.yml'), targetDays = 1, fs: fsModule = fs } = options
   const profile = readPatchFileWith(fsModule, profileFile)
   // 「profile 根本不在这个位置」与「profile 在、但没这一行」是两回事：前者**无据**（skipped），
@@ -456,11 +463,11 @@ export function offlineCheck(options) {
   }
   const home = readPatchFileWith(fsModule, homeFile)
   const rows = Object.keys(MANAGED_ROWS).map((rowId) => {
-    const spec = MANAGED_ROWS[rowId]
+    const spec = MANAGED_ROWS[rowId as 'connection' | 'webserver']
     const fileRow = profile.parsed.ok ? findOverrideRow(profile.parsed, spec.id) : undefined
     return assessRow({
-      rowId: spec.id,
-      overrideRow: fileRow === undefined ? undefined : { name: fileRow.name, config: fileRow.config ?? {} },
+      rowId: spec.id as 'connection' | 'webserver',
+      overrideRow: fileRow === undefined ? undefined : { name: fileRow.name as string | undefined, config: fileRow.config ?? {} },
       inherited: {},
       effective: {},
       targetDays: spec.id === 'connection' ? targetDays : undefined,
@@ -471,12 +478,12 @@ export function offlineCheck(options) {
   return { ...aggregateAll(rows), documentPath: profileFile, homePath: homeFile, offline: true, checkedAt: new Date().toISOString() }
 }
 
-function diffKeys(a, b) {
+function diffKeys(a: Record<string, unknown> | undefined, b: Record<string, unknown> | undefined): string[] {
   const keys = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])
   return [...keys].filter((key) => JSON.stringify(a?.[key]) !== JSON.stringify(b?.[key]))
 }
 
-function readPatchFileWith(fsModule, file) {
+function readPatchFileWith(fsModule: typeof fs, file: string): { path: string; exists: boolean; text: string; parsed: ParseResult } {
   if (typeof file !== 'string' || file === '') {
     return { path: file, exists: false, text: '', parsed: { ok: true, rows: [], hadFlowRoot: false } }
   }
@@ -487,20 +494,20 @@ function readPatchFileWith(fsModule, file) {
   try {
     text = fsModule.readFileSync(file, 'utf8')
   } catch (e) {
-    if (e && e.code === 'ENOENT') { exists = false } else {
-      return { path: file, exists: false, text: '', parsed: { ok: false, reason: String((e && e.code) || (e && e.message)), rows: [], hadFlowRoot: false } }
+    if (e && (e as NodeJS.ErrnoException).code === 'ENOENT') { exists = false } else {
+      return { path: file, exists: false, text: '', parsed: { ok: false, reason: String((e as NodeJS.ErrnoException).code || (e as Error).message), rows: [], hadFlowRoot: false } }
     }
   }
   return { path: file, exists, text, parsed: exists ? parsePatchText(text) : { ok: true, rows: [], hadFlowRoot: false } }
 }
 
 /** 把合并后的配置渲染成 YAML 块（与 patch-model 的 renderPlanBlock 同语义，此处避免循环依赖）。 */
-function renderBlock(rowId, merged) {
-  const spec = MANAGED_ROWS[rowId]
+function renderBlock(rowId: string, merged: Record<string, unknown>): string {
+  const spec = MANAGED_ROWS[rowId as 'connection' | 'webserver']
   const lines = [`- id: ${spec.id}`, `  name: '${spec.name}'`, '  config:']
   for (const [key, value] of Object.entries(merged)) {
     if (value === undefined) continue
-    if (value !== null && typeof value === 'object' && typeof value.__jsExpr === 'string') lines.push(`    ${key}: !!js ${value.__jsExpr}`)
+    if (value !== null && typeof value === 'object' && typeof (value as { __jsExpr?: string }).__jsExpr === 'string') lines.push(`    ${key}: !!js ${(value as { __jsExpr: string }).__jsExpr}`)
     else if (Array.isArray(value)) lines.push(`    ${key}: ${value.length === 0 ? '[]' : JSON.stringify(value)}`)
     else if (typeof value === 'string') lines.push(`    ${key}: '${value}'`)
     else lines.push(`    ${key}: ${value}`)

@@ -46,13 +46,13 @@ const READ_CHUNK_BYTES = 1 << 20
  * @param {{platform?:string, execPath?:string, env?:Record<string,string|undefined>, homedir?:string, exists?:(p:string)=>boolean}} [input]
  * @returns {string[]}
  */
-export function koffiCandidates(input = {}) {
+export function koffiCandidates(input: { platform?: string; execPath?: string; env?: Record<string, string | undefined>; homedir?: string; exists?: (p: string) => boolean } = {}) {
   const {
     platform = process.platform,
     execPath = process.execPath,
     env = process.env,
     homedir = os.homedir(),
-    exists = (p) => { try { return fs.existsSync(p) } catch { return false } },
+    exists = (p: string) => { try { return fs.existsSync(p) } catch { return false } },
   } = input
   if (platform !== 'win32') return []
   const appDir = path.dirname(execPath)
@@ -77,13 +77,13 @@ export function koffiCandidates(input = {}) {
  * @param {string[]} candidates
  * @param {(spec:string)=>any} [requireImpl]
  */
-export function loadKoffi(candidates, requireImpl = createRequire(import.meta.url)) {
+export function loadKoffi(candidates: string[], requireImpl: (spec: string) => any = createRequire(import.meta.url)) {
   for (const spec of candidates) {
     try {
       const mod = requireImpl(spec)
       // 注意：`func` 是 `koffi.load(...)` 返回的库句柄上的方法，koffi 顶层只有 `load`——
       // 拿 `func` 当顶层形状条件会把可用的 koffi 误判成没有（真机踩到）。
-      const shape = (value) => value !== null && typeof value === 'object' && typeof value.load === 'function'
+      const shape = (value: any) => value !== null && typeof value === 'object' && typeof value.load === 'function'
       const koffi = shape(mod) ? mod : shape(mod?.default) ? mod.default : undefined
       if (koffi !== undefined) return koffi
     } catch { /* 下一个候选 */ }
@@ -92,7 +92,7 @@ export function loadKoffi(candidates, requireImpl = createRequire(import.meta.ur
 }
 
 /** 绑定需要的 Win32 入口。失败返回 undefined（不抛）。 */
-export function openApi(koffi) {
+export function openApi(koffi: any): any {
   if (koffi === undefined) return undefined
   try {
     const k32 = koffi.load('kernel32.dll')
@@ -121,7 +121,7 @@ export function openApi(koffi) {
  * 从进程条目里取 PID 与可执行文件名（纯函数，便于脱离 FFI 单测）。
  * @param {Buffer} entry PROCESSENTRY32W 缓冲区
  */
-export function readProcessEntry(entry) {
+export function readProcessEntry(entry: Buffer | undefined): { pid: number; exe: string } | undefined {
   if (entry === undefined || entry.length < PROCESS_ENTRY_SIZE) return undefined
   const pid = entry.readUInt32LE(PROCESS_ENTRY_PID_OFFSET)
   const raw = entry.toString('utf16le', PROCESS_ENTRY_NAME_OFFSET, PROCESS_ENTRY_NAME_OFFSET + PROCESS_ENTRY_NAME_BYTES)
@@ -133,7 +133,7 @@ export function readProcessEntry(entry) {
  * 取映像基名。**两种分隔符都切**：Win32 给的路带 `\`，而在非 win32 上跑单测时
  * `path.basename` 不认反斜杠，会把整串当一个名字（真机两侧红过）。
  */
-export function imageBaseName(exe) {
+export function imageBaseName(exe: string | null | undefined): string {
   return String(exe ?? '').split(/[\\/]/).filter(Boolean).pop() ?? ''
 }
 
@@ -146,7 +146,7 @@ export function imageBaseName(exe) {
  * @param {{pid:number, exe:string}} processEntry
  * @param {{selfPid:number, selfExe:string, ppid?:number}} scope
  */
-export function isTargetProcess(processEntry, scope) {
+export function isTargetProcess(processEntry: { pid: number; exe: string }, scope: { selfPid: number; selfExe: string; ppid?: number }) {
   const { pid, exe } = processEntry
   if (pid === undefined || pid === scope.selfPid) return false
   if (scope.ppid !== undefined && pid === scope.ppid) return true
@@ -156,14 +156,14 @@ export function isTargetProcess(processEntry, scope) {
 }
 
 /** 枚举目标 PID（快照失败返回空数组，绝不抛）。 */
-export function targetPids(api, scope = {}) {
+export function targetPids(api: any, scope: { selfPid?: number; ppid?: number; selfExe?: string } = {}) {
   const {
     selfPid = process.pid, ppid = process.ppid,
     selfExe = imageBaseName(process.execPath),
   } = scope
-  const found = new Set()
+  const found = new Set<number>()
   if (typeof ppid === 'number' && ppid > 0 && ppid !== selfPid) found.add(ppid)
-  let snapshot
+  let snapshot: any
   try {
     snapshot = api.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
     if (snapshot === null || snapshot === undefined || snapshot === 0n) return [...found]
@@ -191,10 +191,10 @@ export function targetPids(api, scope = {}) {
  * @param {{limit?:number}} [options]
  * @returns {Array<{pid:number, handle:bigint}>}
  */
-export function handleEntriesFor(table, pids, options = {}) {
+export function handleEntriesFor(table: Buffer | undefined, pids: Iterable<number>, options: { limit?: number } = {}): Array<{ pid: number; handle: bigint }> {
   const { limit = 2_000_000 } = options
   const wanted = new Set(pids)
-  const out = []
+  const out: Array<{ pid: number; handle: bigint }> = []
   if (table === undefined || table.length < HANDLE_TABLE_BASE + HANDLE_STRIDE) return out
   const total = Number(table.readBigUInt64LE(0))
   const scan = Math.min(total, limit)
@@ -209,14 +209,14 @@ export function handleEntriesFor(table, pids, options = {}) {
 }
 
 /** `\\?\C:\dir\file` 这类 DOS 设备前缀要去掉再比；大小写不敏感。 */
-export function normalizeHandlePath(name) {
+export function normalizeHandlePath(name: string | null | undefined): string {
   const text = String(name ?? '')
   const stripped = text.startsWith('\\\\?\\') ? text.slice(4) : text
   return stripped.toLowerCase()
 }
 
 /** 句柄表查询：容量不足时按返回长度重试。返回 Buffer 或 {error}。 */
-function queryHandleTable(api) {
+function queryHandleTable(api: any): Buffer | { error: string } {
   const needed = Buffer.alloc(4)
   let size = 1 << 22
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -243,7 +243,8 @@ function queryHandleTable(api) {
  * @param {object} api openApi() 的结果
  * @param {{filePath:string, pids:number[], maxBytes?:number, maxAttempts?:number, budgetMs?:number, now?:()=>number}} input
  */
-export function borrowBytes(api, input) {
+type BorrowResult = { ok: true; buffer: Buffer; pid: number; bytes: number; attempts: number } | { ok: false; reason: string; attempts?: number }
+export function borrowBytes(api: any, input: { filePath: string; pids: number[]; maxBytes?: number; maxAttempts?: number; budgetMs?: number; now?: () => number }): BorrowResult {
   const { filePath, pids } = input
   const maxBytes = input.maxBytes ?? MAX_SNAPSHOT_BYTES
   const maxAttempts = input.maxAttempts ?? 20000
@@ -260,7 +261,7 @@ export function borrowBytes(api, input) {
   const sizeBuf = Buffer.alloc(8)
   const readBuf = Buffer.alloc(4)
   const started = now()
-  const order = new Map()
+  const order = new Map<number, bigint[]>()
   for (const entry of handleEntriesFor(table, pids)) {
     const list = order.get(entry.pid) ?? []
     list.push(entry.handle)
@@ -299,7 +300,7 @@ export function borrowBytes(api, input) {
       if (!Number.isInteger(bytes) || bytes <= 0) { api.CloseHandle(duplicate); return { ok: false, reason: 'size-invalid' } }
       if (bytes > maxBytes) { api.CloseHandle(duplicate); return { ok: false, reason: 'too-large' } }
       if (api.SetFilePointerEx(duplicate, 0, null, 0) !== 1) { api.CloseHandle(duplicate); return { ok: false, reason: 'seek-failed' } }
-      const chunks = []
+      const chunks: Buffer[] = []
       let done = 0
       let broken = false
       const chunk = Buffer.alloc(Math.min(bytes, READ_CHUNK_BYTES))
@@ -327,7 +328,7 @@ export function borrowBytes(api, input) {
  * @param {{filePath:string, candidates?:string[], pids?:number[], requireImpl?:Function, now?:()=>number, tmpDir?:string, exists?:(p:string)=>boolean}} [input]
  * @returns {{ok:boolean, snapshotPath?:string, reason?:string, bytes?:number, source:'borrowed-handle'}}
  */
-export function snapshotThroughHandle(input = {}) {
+export function snapshotThroughHandle(input: { filePath?: string; candidates?: string[]; pids?: number[]; requireImpl?: (spec: string) => any; now?: () => number; tmpDir?: string; exists?: (p: string) => boolean } = {}): { ok: boolean; snapshotPath?: string; reason?: string; bytes?: number; source: 'borrowed-handle' } {
   const {
     filePath,
     requireImpl,
@@ -342,24 +343,24 @@ export function snapshotThroughHandle(input = {}) {
   if (api === undefined) return { ok: false, reason: 'ffi-bindings-failed', source: 'borrowed-handle' }
   // 显式 pids 优先（测试与定向排查用）；没给才去扫进程快照，并把父进程排第一位（真实场景里就是宿主本体）
   const pids = Array.isArray(input.pids) && input.pids.length > 0 ? input.pids : prioritizeParent(targetPids(api), process.ppid)
-  const borrowed = borrowBytes(api, { filePath, pids, now })
+  const borrowed = borrowBytes(api, { filePath: filePath ?? '', pids, now })
   if (borrowed.ok !== true) return { ok: false, reason: borrowed.reason ?? 'borrow-failed', source: 'borrowed-handle' }
   const snapshotPath = path.join(tmpDir, `dcc-jar-${String(now())}.sqlite`)
   try {
     fs.writeFileSync(snapshotPath, borrowed.buffer)
   } catch (e) {
-    return { ok: false, reason: `snapshot-write-${String(e && e.code ? e.code : e.message)}`, source: 'borrowed-handle' }
+    return { ok: false, reason: `snapshot-write-${String((e as NodeJS.ErrnoException).code || (e as Error).message)}`, source: 'borrowed-handle' }
   }
   return { ok: true, snapshotPath, bytes: borrowed.bytes, source: 'borrowed-handle' }
 }
 
 /** 父进程优先：真实场景里 cookie 库就被宿主自己的进程持着，先试它能少扫很多。 */
-export function prioritizePids(pids, first) {
+export function prioritizePids(pids: number[], first: number | undefined): number[] {
   const list = [...new Set(pids.filter((pid) => typeof pid === 'number' && pid > 0))]
   if (typeof first !== 'number' || first <= 0) return list
   return [first, ...list.filter((pid) => pid !== first)]
 }
 
-function prioritizeParent(pids, parentPid) {
+function prioritizeParent(pids: number[], parentPid: number): number[] {
   return prioritizePids(pids, parentPid)
 }

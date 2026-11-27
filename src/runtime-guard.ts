@@ -21,6 +21,7 @@
  */
 
 import { createHash } from 'node:crypto'
+import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 
 /** 上游 mint 的启动 cookie 前缀（dsh-client-connection 里 sha256(host:port) 的 base64url）。 */
 const PREFIX = 'dsh-auth-'
@@ -51,7 +52,7 @@ export const LIMITS = Object.freeze({
  * @param {string|undefined} host 形如 `127.0.0.1:34568` 的 authority
  * @returns {string|undefined} MINTED 名字；authority 不可读时 undefined
  */
-export function cookieNameOf(protocol, host) {
+export function cookieNameOf(protocol: string, host: string | undefined): string | undefined {
   if (typeof host !== 'string' || host === '') return undefined
   try {
     const url = new URL(`${protocol}//${host}`)
@@ -67,9 +68,9 @@ export function cookieNameOf(protocol, host) {
  * @param {{getOrigin?: () => string}} webServer
  * @returns {{protocol: string, boundName: string | undefined}}
  */
-function listenerIdentity(webServer) {
+function listenerIdentity(webServer: { getOrigin?: () => string }): { protocol: string; boundName: string | undefined } {
   try {
-    const url = new URL(webServer.getOrigin())
+    const url = new URL(webServer.getOrigin?.() ?? '')
     return { protocol: url.protocol, boundName: cookieNameOf(url.protocol, url.host) }
   } catch {
     return { protocol: 'http:', boundName: undefined }
@@ -77,7 +78,8 @@ function listenerIdentity(webServer) {
 }
 
 /** 配置夹位；非法回退到默认。 */
-function bounded(value, fallback, [min, max]) {
+function bounded(value: unknown, fallback: number, limits: readonly number[]): number {
+  const [min, max] = limits
   const n = Number(value)
   if (value === undefined || value === null || !Number.isFinite(n)) return fallback
   return Math.min(max, Math.max(min, Math.trunc(n)))
@@ -93,28 +95,31 @@ function bounded(value, fallback, [min, max]) {
  * @param {import('node:http').ServerResponse} res
  * @param {string[]} lines `name=; Max-Age=0; Path=/; Expires=...` 序列化
  */
-function armCookies(res, lines) {
+/** armCookies 存在 res 上的内部状态（符号键）。 */
+interface ArmState { lines: string[]; armed: boolean }
+function armCookies(res: ServerResponse, lines: string[]): void {
   if (lines.length === 0) return
-  const state = res[COOKIES] ?? (res[COOKIES] = { lines: [], armed: false })
+  const box = res as unknown as Record<symbol, ArmState | undefined>
+  const state: ArmState = box[COOKIES] ?? (box[COOKIES] = { lines: [], armed: false })
   state.lines.push(...lines)
   if (state.armed) return
   state.armed = true
 
   const writeHead = res.writeHead
-  res.writeHead = function (statusCode, statusMessage, headers) {
+  res.writeHead = function (statusCode: number, statusMessage?: string | Record<string, unknown>, headers?: unknown): ServerResponse {
     const pending = state.lines
-    let message
+    let message: string | undefined
     if (typeof statusMessage === 'string') message = statusMessage
     else headers = statusMessage
 
     if (Array.isArray(headers)) {
       headers = [...headers, ...pending.flatMap((line) => ['set-cookie', line])]
     } else if (headers !== undefined && headers !== null) {
-      const copy = {}
-      const cookies = []
+      const copy: Record<string, unknown> = {}
+      const cookies: string[] = []
       for (const key of Object.keys(headers)) {
-        if (key.toLowerCase() === 'set-cookie') cookies.push(...normalizeCookieValues(headers[key]))
-        else copy[key] = headers[key]
+        if (key.toLowerCase() === 'set-cookie') cookies.push(...normalizeCookieValues((headers as Record<string, unknown>)[key]))
+        else copy[key] = (headers as Record<string, unknown>)[key]
       }
       copy['set-cookie'] = [...cookies, ...pending]
       headers = copy
@@ -123,17 +128,17 @@ function armCookies(res, lines) {
     }
 
     return message === undefined
-      ? writeHead.call(res, statusCode, headers)
-      : writeHead.call(res, statusCode, message, headers)
-  }
+      ? (writeHead as (...a: unknown[]) => ServerResponse).call(res, statusCode, headers)
+      : (writeHead as (...a: unknown[]) => ServerResponse).call(res, statusCode, message, headers)
+  } as typeof res.writeHead
 }
 
 const COOKIES = Symbol('cookie-cleaner.runtime-guard.cookies')
 
 /** 把 set-cookie 现值归一到数组形态，方便合并。 */
-function normalizeCookieValues(value) {
+function normalizeCookieValues(value: unknown): string[] {
   if (value === undefined) return []
-  return Array.isArray(value) ? value : [value]
+  return Array.isArray(value) ? (value as string[]) : [value as string]
 }
 
 /**
@@ -156,7 +161,7 @@ function normalizeCookieValues(value) {
  * }} [opts]
  * @returns {() => void} dispose；再次调用无副作用
  */
-export function installRuntimeGuard(server, opts = {}) {
+export function installRuntimeGuard(server: (Server & { maxHeaderSize?: number }) | null | undefined, opts: { maxHeaderBytes?: number; raiseBudget?: boolean; retire?: boolean; keep?: number; retireAbove?: number; webServer?: { getOrigin?: () => string }; onRetire?: (info: { total: number; retained: number; stale: number; emitted: number }) => void } = {}): () => void {
   if (server === undefined || server === null) return () => {}
 
   const maxHeaderBytes = bounded(opts.maxHeaderBytes, DEFAULTS.maxHeaderBytes, LIMITS.maxHeaderBytes)
@@ -174,11 +179,11 @@ export function installRuntimeGuard(server, opts = {}) {
   const { protocol, boundName } = listenerIdentity(opts.webServer ?? {})
 
   // ② 挂 retire：只匹配 MINTED 形状，保留 tail-keep ∪ current；每响应最多 96 条。
-  function retire(req, res) {
+  function retire(req: IncomingMessage, res: ServerResponse) {
     const header = req.headers.cookie
     if (typeof header !== 'string' || !header.includes(PREFIX)) return
 
-    const names = []
+    const names: string[] = []
     for (const segment of header.split(';')) {
       const at = segment.indexOf('=')
       if (at === -1) continue
@@ -219,9 +224,9 @@ export function installRuntimeGuard(server, opts = {}) {
  * @param {string|string[]|undefined} header `req.headers.cookie`
  * @returns {{total:number, minted:number, names:string[], headerBytes:number}}
  */
-export function observeCookieHeader(header) {
+export function observeCookieHeader(header: string | string[] | undefined): { total: number; minted: number; names: string[]; headerBytes: number } {
   const text = Array.isArray(header) ? header.join('; ') : typeof header === 'string' ? header : ''
-  const names = []
+  const names: string[] = []
   let total = 0
   let headerBytes = text === '' ? 0 : Buffer.byteLength(text, 'utf8')
   for (const segment of text.split(';')) {
@@ -247,11 +252,11 @@ export function observeCookieHeader(header) {
  * @param {{now?:() => number, onObserve?:(info:object)=>void}} [opts]
  * @returns {{dispose:() => void, latest:() => object|undefined}}
  */
-export function installCookieObserver(server, opts = {}) {
+export function installCookieObserver(server: Server | null | undefined, opts: { now?: () => number; onObserve?: (info: object) => void } = {}): { dispose: () => void; latest: () => object | undefined } {
   if (server === undefined || server === null) return { dispose: () => {}, latest: () => undefined }
   const now = opts.now ?? Date.now
-  let last
-  function observe(req) {
+  let last: { total: number; minted: number; unique: number; headerBytes: number; at: number } | undefined
+  function observe(req: IncomingMessage) {
     const parsed = observeCookieHeader(req?.headers?.cookie)
     if (parsed.total === 0) return // 没带 cookie 的请求不覆盖已有读数
     last = {

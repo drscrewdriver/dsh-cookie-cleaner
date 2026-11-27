@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0-rc.3 (2026-11-28)
+
+**守卫与 IO 层 TS 化（行为零变化）：patch-guard / runtime-guard / jar-live / legacy-injection → `.ts`。**
+
+- 4 个模块改名 `.ts` 并补全类型：`createPatchGuard(deps: GuardDeps)`、`ConfigEditor = any`（宿主 configEditor 跨版本形态会变）、`readPatchFileWith` 返回 `{path,exists,text,parsed:ParseResult}`、`BorrowResult` 判别联合使 `borrowed.buffer/bytes` 正确窄化、`AssessInput.entryFound` 改为可选（离线不传 entryFound 的语义合法）。
+- `runtime-guard` 的 `armCookies` 写拦截：`res[COOKIES]` 改走 `Record<symbol, ArmState>` 受控访问，`res.writeHead` 重载以 `as typeof res.writeHead` 适配；`listenerIdentity` 的 `getOrigin?.()` 可选调用。
+- FFI（jar-live）的 `api`/`koffi` 面统一 `any`；catch 变量按 `unknown` 收窄（`(e as NodeJS.ErrnoException)`）。
+- gate：223 pass / 1 skip / 0 fail；`git diff --exit-code -- lib` 为 0；`src/*.js` 降至 8。
+
 ## 0.8.0-rc.2 (2026-11-28)
 
 **纯逻辑内核 TS 化（行为零变化）：core / patch-model / patch-read / i18n / report → `.ts`。**

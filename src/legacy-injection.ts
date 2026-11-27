@@ -33,7 +33,7 @@ const LEGACY_PORT_EXPRESSION = /^\s*ctx\.webStartup\.port\s*\?\?\s*(\+?\s*\d+)\s
  * @param {unknown} value 运行态配置里的值（表达式已被内核转成 `{__jsExpr}`）
  * @returns {{ legacy: boolean, fallback?: number, expression?: string }}
  */
-export function classifyLegacyPort(value) {
+export function classifyLegacyPort(value: unknown): { legacy: boolean; fallback?: number; expression?: string } {
   if (!isExpression(value)) return { legacy: false }
   const expression = value.__jsExpr
   const hit = LEGACY_PORT_EXPRESSION.exec(expression)
@@ -53,7 +53,7 @@ export function classifyLegacyPort(value) {
  *   `current` = 运行时组合后的配置；`inherited` = bundle 层原值（用于给出「还原成什么」）
  * @returns {{ found: boolean, rowId: string, key: string, expression?: string, fallback?: number, restoreTo?: unknown }}
  */
-export function findLegacyInjection(input = {}) {
+export function findLegacyInjection(input: { rowId?: string; current?: Record<string, unknown>; inherited?: Record<string, unknown> } = {}) {
   const rowId = String(input.rowId ?? 'webserver')
   const current = input.current ?? {}
   const inherited = input.inherited ?? {}
@@ -84,7 +84,7 @@ export function findLegacyInjection(input = {}) {
  * @param {{current: Record<string, unknown>, key?: string}} input
  * @returns {{ next: Record<string, unknown>, changed: string[] }}
  */
-export function withoutLegacyInjection(input) {
+export function withoutLegacyInjection(input: { current?: Record<string, unknown>; key?: string }) {
   const current = input.current ?? {}
   const key = String(input.key ?? 'port')
   if (!(key in current)) return { next: { ...current }, changed: [] }
@@ -104,7 +104,7 @@ export function withoutLegacyInjection(input) {
  * @param {{nativeCleanup?: boolean}} input
  * @returns {boolean}
  */
-export function canCleanLegacy(input = {}) {
+export function canCleanLegacy(input: { nativeCleanup?: boolean } = {}) {
   return input.nativeCleanup === true
 }
 
@@ -117,7 +117,7 @@ export function canCleanLegacy(input = {}) {
  * @param {string} version 宿主版本（如 `0.2.2-rc.3`）
  * @returns {boolean}
  */
-export function supportsLegacyCleanup(version) {
+export function supportsLegacyCleanup(version: string) {
   const parsed = parseVersion(version)
   if (parsed === undefined) return false
   const [major, minor, patch, rc] = parsed
@@ -129,7 +129,7 @@ export function supportsLegacyCleanup(version) {
 }
 
 /** 解析 `x.y.z[-rc.n]`；解析不了返回 undefined（调用方按「不支持」处理，fail-safe）。 */
-function parseVersion(version) {
+function parseVersion(version: string): [number, number, number, number | null] | undefined {
   if (typeof version !== 'string') return undefined
   const m = /^(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(version.trim())
   if (m === null) return undefined
