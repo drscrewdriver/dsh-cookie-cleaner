@@ -9,17 +9,15 @@
     "strict": true,
     "declaration": false,
     "sourceMap": false,
-    "allowJs": true,
-    "checkJs": false,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
   "//": [
-    "宿主半构建/类型面：src 顶层 .js|ts → lib/（tsc emit，保结构、多入口，不做 bundle）。",
-    "过渡期 allowJs:true + checkJs:false 让尚未改名的 .js 原样透传，rc.6 收口时删除。",
+    "宿主半构建/类型面：src 顶层 .ts|tsx → lib/（tsc emit，保结构、多入口，不做 bundle）。",
+    "收口后（0.8.0）：host 半已全部 .ts，不再需要 allowJs/checkJs 过渡开关。",
     "src/client/** 不在此列——浏览器半由 tsdown 单独打包成 lib/client.js。",
     "../x.js 相对说明符保持不变：TS 解析到 .ts 源，emit 后仍是 ./x.js。"
   ],
-  "include": ["src/*.js", "src/*.ts"]
+  "include": ["src/*.ts", "src/*.tsx"]
 }

@@ -26,7 +26,7 @@
 而宿主插件跑在 Electron 的纯 Node 模式子进程里也拿不到 `session.cookies`。所以**直连 SQLite 的写盘路径**只能在客户端已完全退出时跑：
 
 > **本仓库插件半的离线写盘动作不可能由「插件在启动时」完成**——它只能发生在客户端已完全退出的时间窗里，
-> 而那个时刻宿主插件本身并不存在。因此离线执行体是**包内独立脚本**（`src/cli.js`），
+> 而那个时刻宿主插件本身并不存在。因此离线执行体是**包内独立脚本**（构建产物 `lib/cli.js`，源 `src/cli.ts`），
 > 插件半默认只做只读播报和命令指引，**永不直连 SQLite 写库**。
 >
 > **但运行期守护走的不是 SQLite，而是 HTTP**：宿主在自己跟浏览器的握手上发 `Set-Cookie: dsh-auth-<hash>=; Max-Age=0; Path=/`，
@@ -137,7 +137,7 @@ npm i -g dsh-cookie-cleaner
 %USERPROFILE%\.dsh\profiles\desktop\node_modules\.bin\dsh-cookie-cleaner.cmd --clean
 # macOS / Linux
 ~/.dsh/profiles/desktop/node_modules/.bin/dsh-cookie-cleaner --clean
-node ~/.dsh/profiles/desktop/node_modules/dsh-cookie-cleaner/src/cli.js --clean
+node ~/.dsh/profiles/desktop/node_modules/dsh-cookie-cleaner/lib/cli.js --clean
 ```
 
 > **两半互不依赖**：只做清理不需要插件半；只跑 `/cookie-cleaner` 播报不需要全局命令。
@@ -187,7 +187,7 @@ dsh-cookie-cleaner --clean --dry-run
 dsh-cookie-cleaner --clean
 
 # 没装全局命令时：
-node ~/.dsh/profiles/desktop/node_modules/dsh-cookie-cleaner/src/cli.js --clean
+node ~/.dsh/profiles/desktop/node_modules/dsh-cookie-cleaner/lib/cli.js --clean
 ```
 
 ### Linux
@@ -260,8 +260,8 @@ cookie 会不会堆积，取决于 profile 的 `cordis.patch.yml` 里那两行�
 
 ```powershell
 /cookie-cleaner patch check      # 宿主内命令，能修
-node src/cli.js patch check      # 离线只读（客户端关着也能跑）
-node src/cli.js patch plan       # 输出可直接粘贴的覆盖行
+node lib/cli.js patch check      # 离线只读（客户端关着也能跑）
+node lib/cli.js patch plan       # 输出可直接粘贴的覆盖行
 ```
 
 离线档只看得到文件层：运行态与 bundle 层的对比（P5/P7/P9）需要客户端起来后由面板或

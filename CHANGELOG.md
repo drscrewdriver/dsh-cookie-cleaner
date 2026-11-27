@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0-rc.6 (2026-11-28)
+
+**收口：host 半构建配置去 `allowJs`/`checkJs` 过渡开关，strict 全覆盖。**
+
+- `tsconfig.host.json` 删除 `allowJs`/`checkJs`，include 收窄为 `src/*.ts|tsx`；`git ls-files 'src/*.js'` 为空。`tsconfig.client.json` include 去掉已不存在的 `locales-patch.js`。
+- 文档：README 把离线可执行路径从 `src/cli.js` 改指构建产物 `lib/cli.js`（共 4 处，含块引用行修复）；`.gitignore` 补注 lib 产物构成。
+- 行为零变化；strict host+client typecheck 0 错；gate 223 pass / 1 skip / 0 fail；`git diff --exit-code -- lib` 为 0；`npm pack --dry-run` 清单与预期一致（入口全部指 lib/）。
+
 ## 0.8.0-rc.5 (2026-11-28)
 
 **文案层 TS 化（行为零变化）：locales-advise-owner / locales-dict / locales-dict2 / locales-patch → `.ts`。至此 host 半 17 个文件全部 `.ts`，`src/*.js` 归零。**
