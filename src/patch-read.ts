@@ -17,11 +17,15 @@
  */
 import fs from 'node:fs'
 
+/** 一条解析出的 patch 行 / 条目（字段按需出现，故留开放索引位）。 */
+export interface PatchEntry { id?: string; name?: unknown; config?: Record<string, unknown>; insert?: boolean; bareId?: boolean; entries?: PatchEntry[]; [k: string]: unknown }
+export interface ParseResult { ok: boolean; reason?: string; rows: PatchEntry[]; hadFlowRoot: boolean; skippedDeep?: number }
+
 /** 行的字段/值识别（行首 `- ` 与深度都直接在本层处理，不另存正则）。 */
 const KEY_VALUE = /^(\w+):\s*(.*)$/
 
 /** 解析一个 YAML 标量（够用子集）。`!!js` 前缀转成内核认识的 {__jsExpr}。 */
-function parseScalar(raw) {
+function parseScalar(raw: unknown): unknown {
   const text = String(raw ?? '').trim()
   if (text === '' || text === '~' || text === 'null') return undefined
   if (text.startsWith('!!js ')) return { __jsExpr: text.slice(5).trim() }
@@ -51,12 +55,12 @@ function parseScalar(raw) {
  * 这条边界就是 issue #1 的教训：`providers: {}` 是完全合法的 YAML，
  * 曾经被判成 `inline flow map` 而让整层 112 行一起失效。
  */
-function parseFlowMap(text) {
+function parseFlowMap(text: string): Record<string, unknown> | undefined {
   const inner = text.slice(1, -1).trim()
   if (inner === '') return {}
   // 嵌套 flow / 键值对里有括号：本子集不展开，交回「值未知」
   if (/[{}[\]]/.test(inner)) return undefined
-  const out = {}
+  const out: Record<string, unknown> = {}
   for (const part of splitFlow(inner)) {
     const at = part.indexOf(':')
     if (at <= 0) return undefined
@@ -66,8 +70,8 @@ function parseFlowMap(text) {
 }
 
 /** 按逗号切 flow 内容，引号内的逗号不算分隔符。 */
-function splitFlow(inner) {
-  const parts = []
+function splitFlow(inner: string) {
+  const parts: string[] = []
   let buf = ''
   let quote = ''
   for (const ch of inner) {
@@ -84,7 +88,7 @@ function splitFlow(inner) {
   return parts.map((p) => p.trim()).filter((p) => p !== '')
 }
 
-function stripQuotes(text) {
+function stripQuotes(text: string) {
   if (text.length >= 2 && ((text.startsWith("'") && text.endsWith("'")) || (text.startsWith('"') && text.endsWith('"')))) {
     return text.slice(1, -1)
   }
@@ -92,22 +96,22 @@ function stripQuotes(text) {
 }
 
 /** 剥行尾注释（` #` 才算，行首 `#` 是整行注释，交给调用方跳过）。 */
-function stripComment(line) {
+function stripComment(line: string) {
   const idx = line.indexOf(' #')
   return idx === -1 ? line : line.slice(0, idx)
 }
 
-function indentOf(line) {
-  return line.match(/^\s*/)[0].length
+function indentOf(line: string) {
+  return (line.match(/^\s*/)?.[0] ?? '').length
 }
 
-function applyField(entry, key, raw) {
+function applyField(entry: PatchEntry, key: string, raw: unknown) {
   if (key === 'id') entry.id = String(parseScalar(raw) ?? '')
   else if (key === 'name') entry.name = parseScalar(raw)
   else if (key === 'config') {
     // `config: {...}` 给了 flow 映射就用它；给空/跨行则开一个空壳等后续缩进行填。
     const value = parseScalar(raw)
-    entry.config = value !== null && typeof value === 'object' && !Array.isArray(value) ? value : (entry.config ?? {})
+    entry.config = value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : (entry.config ?? {})
   }
   else entry[key] = parseScalar(raw)
 }
@@ -122,17 +126,17 @@ function applyField(entry, key, raw) {
  * @param {string} text
  * @returns {{ok: boolean, reason?: string, rows: Array<object>, hadFlowRoot: boolean, skippedDeep: number}}
  */
-export function parsePatchText(text) {
-  const rows = []
-  let current = null   // 当前顶层行
-  let entry = null     // 当前正在填字段的条目（顶层行本身，或 insert 的子条目）
+export function parsePatchText(text: string): ParseResult {
+  const rows: PatchEntry[] = []
+  let current: PatchEntry | null = null   // 当前顶层行
+  let entry: PatchEntry | null = null     // 当前正在填字段的条目（顶层行本身，或 insert 的子条目）
   let fieldsIndent = 2 // 当前条目字段的缩进（顶层行 2；insert 子条目 6）
   let inConfig = false
   let configIndent = -1
   let hadFlowRoot = false
   let blockAfterFlowRoot = false
   let skippedDeep = 0
-  const fail = (reason) => ({ ok: false, reason, rows, hadFlowRoot, skippedDeep })
+  const fail = (reason: string): ParseResult => ({ ok: false, reason, rows, hadFlowRoot, skippedDeep })
 
   for (const rawLine of String(text ?? '').split(/\r?\n/)) {
     const line = stripComment(rawLine)
@@ -212,8 +216,8 @@ export function parsePatchText(text) {
 }
 
 /** insert 块新增的条目 id（覆盖行的判定用不到，留给报告「本层新增了哪些行」）。 */
-export function insertedIds(rows) {
-  const out = []
+export function insertedIds(rows: PatchEntry[] | undefined | null): string[] {
+  const out: string[] = []
   for (const row of rows ?? []) {
     if (row.insert !== true) continue
     for (const item of row.entries ?? []) if (item.id) out.push(item.id)
@@ -226,26 +230,27 @@ export function insertedIds(rows) {
  * @param {string} file
  * @returns {{path:string, exists:boolean, text:string, parsed:ReturnType<typeof parsePatchText>}}
  */
-export function readPatchFile(file) {
+export function readPatchFile(file: string): { path: string; exists: boolean; text: string; parsed: ParseResult } {
   try {
     const text = fs.readFileSync(file, 'utf8')
     return { path: file, exists: true, text, parsed: parsePatchText(text) }
   } catch (e) {
-    const code = e && e.code
+    const err = e as NodeJS.ErrnoException
+    const code = err && err.code
     if (code === 'ENOENT') return { path: file, exists: false, text: '', parsed: { ok: true, rows: [], hadFlowRoot: false } }
-    return { path: file, exists: false, text: '', parsed: { ok: false, reason: String(code || (e && e.message)), rows: [], hadFlowRoot: false } }
+    return { path: file, exists: false, text: '', parsed: { ok: false, reason: String(code || (err && err.message)), rows: [], hadFlowRoot: false } }
   }
 }
 
 /** 取某个 id 的覆盖行（后写的赢——与 applyEntryPatches 的顺序语义一致）。 */
-export function findOverrideRow(parsed, id) {
+export function findOverrideRow(parsed: ParseResult | null | undefined, id: string): PatchEntry | undefined {
   if (!parsed || !Array.isArray(parsed.rows)) return undefined
   const hits = parsed.rows.filter((row) => row.insert === false && row.id === id)
   return hits.length === 0 ? undefined : hits[hits.length - 1]
 }
 
 /** 该 id 在本层是否被提到（覆盖行或 insert 的新条目）。 */
-export function mentionsId(parsed, id) {
+export function mentionsId(parsed: ParseResult | null | undefined, id: string) {
   if (!parsed || !Array.isArray(parsed.rows)) return false
   return parsed.rows.some((row) => (row.insert === false && row.id === id) || (row.insert === true && (row.entries ?? []).some((item) => item.id === id)))
 }

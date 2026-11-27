@@ -16,10 +16,34 @@
  * `cli.js`（只读行解析）各自负责。这样宿主半与 CLI 共用一份判定，不可能各说一套。
  */
 
-/** @typedef {'ok'|'warn'|'fail'|'skipped'} Level */
+/** 判定档位（聚合时取最高）。 */
+export type Level = 'ok' | 'warn' | 'fail' | 'skipped'
+
+export interface RowSpec { id: string; name: string; writable: boolean; key: string; minimum?: number }
+export interface Finding { code: string; level: Level; params: Record<string, unknown> }
+export interface OverrideRow { name?: string; config?: Record<string, unknown> }
+export interface AssessInput {
+  rowId: 'connection' | 'webserver'
+  entryFound: boolean
+  overrideRow?: OverrideRow
+  inherited?: Record<string, unknown>
+  effective?: Record<string, unknown>
+  targetDays?: number
+  shadowedBy?: 'home' | 'overlay' | null
+  fileParse?: { ok: boolean; reason?: string }
+}
+export interface AssessResult {
+  rowId: string
+  writable: boolean
+  level: Level
+  findings: Finding[]
+  exprFrozen: string[]
+  blocked?: boolean
+  actionable?: boolean
+}
 
 /** 受管行：`writable` = 「修复」按钮可动（**只给 cookie 寿命**）；webserver 行只参与只读判定，本插件不写它。 */
-export const MANAGED_ROWS = Object.freeze({
+export const MANAGED_ROWS: Readonly<Record<'connection' | 'webserver', RowSpec>> = Object.freeze({
   connection: Object.freeze({
     id: 'connection',
     name: '@deepseek-ai/dsh-client-connection',
@@ -43,19 +67,19 @@ export const MANAGED_ROWS = Object.freeze({
  */
 
 /** 档位优先级：聚合时取最高；`skipped` 中性，永不冒充异常。 */
-const LEVEL_RANK = Object.freeze({ fail: 3, warn: 2, ok: 1, skipped: 0 })
+const LEVEL_RANK: Record<Level, number> = Object.freeze({ fail: 3, warn: 2, ok: 1, skipped: 0 })
 
 /** `!!js` 表达式在 configEditor 往返里的表示形态（VERIFIED@0.2.1-rc.5）。 */
-export function isExpression(value) {
-  return value !== null && typeof value === 'object' && typeof value.__jsExpr === 'string' && Object.keys(value).length === 1
+export function isExpression(value: unknown): value is { __jsExpr: string } {
+  return value !== null && typeof value === 'object' && typeof (value as { __jsExpr?: unknown }).__jsExpr === 'string' && Object.keys(value).length === 1
 }
 
-function nonNegativeInt(value) {
+function nonNegativeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value)
 }
 
 /** 结构比较（值都是 JSON 安全形态：标量/数组/对象/`{__jsExpr}`）。 */
-function sameValue(a, b) {
+function sameValue(a: unknown, b: unknown) {
   if (a === b) return true
   try { return JSON.stringify(a) === JSON.stringify(b) } catch { return false }
 }
@@ -65,7 +89,7 @@ function sameValue(a, b) {
  * 真机教训：`webserver.tls` 在 bundle 层与运行态之间只是 `{}` 与缺省形态的区别，
  * 却被告知「有偏差」——两边都空就没什么可报的。
  */
-function isMaterial(value) {
+function isMaterial(value: unknown): boolean {
   if (value === null || value === undefined) return false
   if (typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string') return value !== false && value !== 0 && value !== ''
   if (Array.isArray(value)) return value.length > 0 && value.some(isMaterial)
@@ -79,7 +103,7 @@ function isMaterial(value) {
  * 但两边都只有默认形态（`{}` vs 缺省），行为上什么都没变，却被报成「有偏差」。
  * 运行态根本没有这个键 → 无从判定，中性，不编造结论。
  */
-function isProvenLoss(key, inheritedValue, effective) {
+function isProvenLoss(key: string, inheritedValue: unknown, effective: Record<string, unknown>) {
   if (!(key in effective)) return false
   if (sameValue(inheritedValue, effective[key])) return false
   return isMaterial(inheritedValue) || isMaterial(effective[key])
@@ -99,11 +123,11 @@ function isProvenLoss(key, inheritedValue, effective) {
  * }} input
  * @returns {{rowId:string, writable:boolean, level:Level, findings:Array<{code:string, level:Level, params:object}>}}
  */
-export function assessRow(input) {
-  const spec = MANAGED_ROWS[input.rowId]
-  const findings = []
-  const push = (code, level, params = {}) => findings.push({ code, level, params })
-  const out = { rowId: input.rowId, writable: spec !== undefined && spec.writable === true, level: 'ok', findings, exprFrozen: [] }
+export function assessRow(input: AssessInput): AssessResult {
+  const spec: RowSpec | undefined = MANAGED_ROWS[input.rowId]
+  const findings: Finding[] = []
+  const push = (code: string, level: Level, params: Record<string, unknown> = {}) => findings.push({ code, level, params })
+  const out: AssessResult = { rowId: input.rowId, writable: spec !== undefined && spec.writable === true, level: 'ok', findings, exprFrozen: [] }
 
   if (spec === undefined) {
     push('P00', 'skipped', { rowId: String(input.rowId) })
@@ -150,7 +174,7 @@ export function assessRow(input) {
   if (spec.id === 'connection') {
     const value = config[spec.key]
     // P4：非法值（<1 / 非整数）。schema 会在落盘前挡住，所以这里是「别去试写」的硬闸
-    if (value !== undefined && (!nonNegativeInt(value) || value < spec.minimum)) {
+    if (value !== undefined && (!nonNegativeInt(value) || value < (spec.minimum ?? 1))) {
       push('P4', 'fail', { key: spec.key, got: String(value), minimum: spec.minimum })
     }
     // P3：合法但偏档
@@ -192,7 +216,7 @@ export function assessRow(input) {
 }
 
 /** 聚合档位（fail > warn > ok；全为 skipped 才是 skipped，中性结论不得被当成 ok 或异常）。 */
-export function aggregate(result) {
+export function aggregate(result: AssessResult): AssessResult {
   const meaningful = result.findings.filter((f) => f.level !== 'skipped')
   if (result.findings.length === 0) result.level = 'ok'
   else if (meaningful.length === 0) result.level = 'skipped'
@@ -212,7 +236,7 @@ export function aggregate(result) {
 }
 
 /** 整体聚合：任一 fail 即 fail；全 ok 才 ok。 */
-export function aggregateAll(rows) {
+export function aggregateAll(rows: AssessResult[]): { level: Level; rows: AssessResult[] } {
   const usable = rows.filter((row) => row.level !== 'skipped')
   if (usable.length === 0) return { level: 'skipped', rows }
   const level = usable.some((row) => row.level === 'fail') ? 'fail' : usable.some((row) => row.level === 'warn') ? 'warn' : 'ok'
@@ -226,10 +250,10 @@ export function aggregateAll(rows) {
  * @param {{current:Record<string,unknown>, targetDays?:number, guardMode?:'literal'|'expression', inherited?:Record<string,unknown>}} input
  * @returns {{next:Record<string,unknown>, changed:string[]}}
  */
-export function nextConfigFor(input) {
+export function nextConfigFor(input: { current: Record<string, unknown>; targetDays?: number; guardMode?: 'literal' | 'expression'; inherited?: Record<string, unknown> }) {
   const current = input.current ?? {}
-  const next = { ...current }
-  const changed = []
+  const next: Record<string, unknown> = { ...current }
+  const changed: string[] = []
 
   if (input.targetDays !== undefined && next.cookieMaxAgeDays !== input.targetDays) {
     next.cookieMaxAgeDays = input.targetDays
@@ -252,9 +276,9 @@ export function nextConfigFor(input) {
  * 输出块序列形态，并提示 flow `[]` 根的坑（P11）。
  * @param {{rowId:'connection'|'webserver', inherited:Record<string,unknown>, current?:Record<string,unknown>, targetDays?:number, guardMode?:'literal'|'expression'}} input
  */
-export function renderPlanBlock(input) {
+export function renderPlanBlock(input: { rowId: 'connection' | 'webserver'; inherited: Record<string, unknown>; current?: Record<string, unknown>; targetDays?: number; guardMode?: 'literal' | 'expression' }) {
   const spec = MANAGED_ROWS[input.rowId]
-  const source = { ...(input.inherited ?? {}), ...(input.current ?? {}) }
+  const source: Record<string, unknown> = { ...(input.inherited ?? {}), ...(input.current ?? {}) }
   // 目标值在合成时就写进表里，避开「生成后再正则回改」这条脆路
   if (spec.id === 'connection' && input.targetDays !== undefined) source[spec.key] = input.targetDays
   const lines = [`- id: ${spec.id}`, `  name: '${spec.name}'`, '  config:']

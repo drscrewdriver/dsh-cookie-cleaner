@@ -240,7 +240,8 @@ test('isExpression 只认单键 __jsExpr，别的对象一律按字面量处理'
 test('端口写入门面已从内核删除（只剩只读判定 P8）', () => {
   // 用户裁决 2026-11-05：本插件只改配置里的 cookie 有效期。
   // 钉「导出不存在」而不是钉行为：行为测试会随实现一起被删，导出面才能拦住“顺手加回来”。
-  const source = fs.readFileSync(path.join(SRC, 'patch-model.js'), 'utf8')
+  const tsPath = path.join(SRC, 'patch-model.ts')
+  const source = fs.readFileSync(fs.existsSync(tsPath) ? tsPath : path.join(SRC, 'patch-model.js'), 'utf8')
   for (const name of ['PORT_WRITE', 'isValidPort', 'portExpressionFor', 'nextPortConfig']) {
     assert.doesNotMatch(source, new RegExp(`export (?:const|function) ${name}\\b`), `${name} 应已删除`)
   }

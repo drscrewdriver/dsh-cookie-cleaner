@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 export * from './core.js'
 import { activeLang, exitInstruction, setLang } from './core.js'
+import type { StatSnapshot } from './core.js'
 import { detectLang, translator } from './i18n.js'
 import { patchText } from './locales-patch.js'
 
@@ -34,7 +35,7 @@ export function useDetectedLang(explicit = '') {
  * @param {{authCookies?:number,totalCookies?:number,header?:object,snapshot?:boolean}} [stat]
  * @param {string} [lang]
  */
-export function cookieLiveText(stat, lang) {
+export function cookieLiveText(stat: StatSnapshot | undefined, lang?: string) {
   if (stat === undefined || stat.header === undefined) return undefined
   return patchText('text', stat.snapshot === true ? 'cookieLiveSnapshot' : 'cookieLive', lang ?? activeLang(), {
     count: String(stat.authCookies ?? 0),
@@ -51,7 +52,7 @@ export function cookieLiveText(stat, lang) {
  * @param {string} [reason] statCookies 的 reason
  * @param {string} [lang]
  */
-export function cookieUnreadableText(reason, lang) {
+export function cookieUnreadableText(reason?: string, lang?: string) {
   const key = reason === 'missing' ? 'cookieMissing' : reason === 'permission' ? 'cookiePermission' : 'cookieBusy'
   return patchText('text', key, lang ?? activeLang())
 }
@@ -61,13 +62,13 @@ export function cookieUnreadableText(reason, lang) {
  * @param {object} stat statCookies 结果（可能是 busy/permission/skipped 降级形态）
  * @param {{expiredOnly?:boolean, userDataRoot?:string, mode?:'status'|'clean', platform?:string, lang?:string}} [cfg]
  */
-export function cookieCleanerCommandText(stat, cfg = {}) {
+export function cookieCleanerCommandText(stat: StatSnapshot, cfg: { expiredOnly?: boolean; userDataRoot?: string; mode?: 'status' | 'clean'; platform?: string; lang?: string } = {}) {
   if (cfg.lang) setLang(cfg.lang)
   const lang = cfg.lang ?? activeLang()
   const t = translator(lang)
   const platform = cfg.platform ?? process.platform
   const exit = exitInstruction(platform, lang)
-  const lines = []
+  const lines: string[] = []
   const mode = cfg.mode === 'clean' ? 'clean' : 'status'
 
   if (stat.verdict === 'skipped') {
@@ -107,7 +108,7 @@ export function cookieCleanerCommandText(stat, cfg = {}) {
   }
   lines.push(t('found', { count: stat.authCookies, expired: stat.authExpired, live: stat.authLive }))
   lines.push(t('span', { oldest: stat.oldestExpiry, newest: stat.newestExpiry }))
-  lines.push(t('hostLine') + stat.byHost.map((row) => `${row.hostKey}×${row.count}`).join(', '))
+  lines.push(t('hostLine') + (stat.byHost ?? []).map((row) => `${row.hostKey}×${row.count}`).join(', '))
   if (liveLine !== undefined) lines.push(liveLine)
   lines.push(t('note'))
 
@@ -118,19 +119,19 @@ export function cookieCleanerCommandText(stat, cfg = {}) {
   return lines.join('\n')
 }
 
-const VERDICT_KEY = Object.freeze({ ok: 'vOk', warn: 'vWarn', fail: 'vFail', skipped: 'vSkipped' })
+const VERDICT_KEY: Record<string, string> = Object.freeze({ ok: 'vOk', warn: 'vWarn', fail: 'vFail', skipped: 'vSkipped' })
 
 /**
  * 组装 patch 体检结果（命令面与面板共用同一份渲染，保证「按按钮」与「敲命令」不同案）。
  * @param {object} result patch-guard check/plan 的返回
  * @param {{lang?:string, platform?:string, outcome?:object, withPlan?:boolean}} [cfg]
  */
-export function patchReportText(result, cfg = {}) {
+export function patchReportText(result: any, cfg: { lang?: string; platform?: string; outcome?: any; withPlan?: boolean } = {}) {
   if (cfg.lang) setLang(cfg.lang)
   const lang = cfg.lang ?? activeLang()
-  const L = (key, params) => patchText('text', key, lang, params)
-  const C = (code, params) => patchText('code', code, lang, params)
-  const lines = []
+  const L = (key: string, params?: any) => patchText('text', key, lang, params)
+  const C = (code: string, params?: any) => patchText('code', code, lang, params)
+  const lines: string[] = []
 
   if (result.reason === 'no-config-editor') {
     lines.push(L('title'))
@@ -177,11 +178,11 @@ export function patchReportText(result, cfg = {}) {
     }
   }
 
-  if ((result.rows ?? []).some((row) => row.rowId === 'webserver' && (row.findings ?? []).length > 0)) {
+  if ((result.rows ?? []).some((row: any) => row.rowId === 'webserver' && (row.findings ?? []).length > 0)) {
     lines.push('')
     lines.push(L('webserverNote'))
   }
-  const conn = (result.rows ?? []).find((row) => row.rowId === 'connection')
+  const conn = (result.rows ?? []).find((row: any) => row.rowId === 'connection')
   // 真正有效的那一项先说明自已是哪个值：面板隐藏了端口控件后，用户得看得到
   // 「修复」到底写什么。行上没带时退到顶层 targetDays（两侧任一侧有就能说清）。
   const targetDays = result.targetDays ?? conn?.targetDays
@@ -223,9 +224,9 @@ export function patchReportText(result, cfg = {}) {
 }
 
 /** 修复/回滚结果的固定句式（kind 来自 patch-guard，不在此处二次判定）。 */
-export function patchOutcomeText(outcome, cfg = {}) {
+export function patchOutcomeText(outcome: any, cfg: { lang?: string } = {}) {
   const lang = cfg.lang ?? activeLang()
-  const L = (key, params) => patchText('text', key, lang, params)
+  const L = (key: string, params?: any) => patchText('text', key, lang, params)
   switch (outcome.kind) {
     case 'fixed': return L('fixed', { changed: (outcome.changed ?? []).join(', ') })
       + (outcome.retried === true ? ` (${L('vWarn')}: P12)` : '')
@@ -235,7 +236,7 @@ export function patchOutcomeText(outcome, cfg = {}) {
     case 'unverified': return L('failed', { message: `effective=${String(outcome.effective)}` })
     case 'reverted': return L('reverted', { changed: (outcome.changed ?? []).join(', ') })
       + ((outcome.rows ?? []).length > 1 ? ` (${(outcome.rows ?? []).join(', ')})` : '')
-      + ((outcome.failed ?? []).length > 0 ? ` (${L('failed', { message: (outcome.failed ?? []).map((f) => f.rowId).join(', ') })})` : '')
+      + ((outcome.failed ?? []).length > 0 ? ` (${L('failed', { message: (outcome.failed ?? []).map((f: any) => f.rowId).join(', ') })})` : '')
     case 'no-snapshot': return L('noSnapshot')
     case 'no-editor': return L('noService')
     default: return L('failed', { message: outcome.kind ?? 'unknown' })

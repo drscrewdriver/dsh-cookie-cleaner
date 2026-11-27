@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0-rc.2 (2026-11-28)
+
+**纯逻辑内核 TS 化（行为零变化）：core / patch-model / patch-read / i18n / report → `.ts`。**
+
+- 5 个内核模块改名为 `.ts` 并补全类型（`CookieBusyError` 类字段、`isExpression` 类型谓词、`StatSnapshot`/`HeaderOccupancy`/`RowSpec`/`Finding`/`AssessResult` 等接口、`MANAGED_ROWS` 受管行类型、i18n 的 `ZhKey` 推导）。strict 下 host typecheck 0 错。
+- `patch-model` 转 `.ts` 后不再命中 eslint（本仓 TS 7.0，typescript-eslint 暂不支持）；新增 `tests/patch-model-boundary.test.js` 扫描源码文本兜底零 IO/零宿主依赖约束（禁 `node:fs|path|os|child_process|sqlite|http` 及 `./patch-guard|patch-read|cli|index`）。
+- `patch-model`/`patch-read` 里 `spec.minimum`/`match(...)[0]` 等 JS 宽松处改为类型安全的 `?? 1` / `?.[0] ?? ''` 写法，语义不变；`cleanCookies`/`readPatchFile` 的 catch 变量按 `unknown` 收窄。
+- 新增 devDep `@types/node`（host `.ts` 需要）；`tests/patch-model.test.js` 读取内核源码改为 `.ts`/`.js` 自适应。
+- 测试仍对构建产物 `lib/` 运行：223 pass / 1 skip / 0 fail（新增 1 条边界用例），与基线一致；`git diff --exit-code -- lib` 为 0。
+
 ## 0.8.0-rc.1 (2026-11-28)
 
 **构建形态切换：宿主半入口迁至 `lib/`（零行为变化）。**

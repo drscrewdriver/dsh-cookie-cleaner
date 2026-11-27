@@ -70,12 +70,15 @@ const zh = Object.freeze({
   cleanFailed: '清理失败：',
 })
 
+/** zh 键集（真源）；其余 8 语必须与之完全同键。 */
+export type ZhKey = keyof typeof zh
+type Vars = Record<string, string | number | undefined> | undefined
 /** zh 键集的静态清单（i18n.test.js 用它核对其余 8 语，缺键即测试红）。 */
-export const zhKeys = Object.freeze(Object.keys(zh))
+export const zhKeys: readonly string[] = Object.freeze(Object.keys(zh))
 export { zh }
 
-/** 语言→字典。`zh` 开机即，其余 8 语由 locales-dict.js 注册进来（避开单文件过大）。 */
-export const dictionaries = { zh }
+/** 语言→字典。`zh` 开机即，其余 8 语由 locales-dict.ts 注册进来（避开单文件过大）。 */
+export const dictionaries: Record<string, Readonly<Record<string, string>>> = { zh }
 
 /**
  * 注册一种语言的字典（仅 locales-dict.js 用）。
@@ -83,7 +86,7 @@ export const dictionaries = { zh }
  * @param {string} lang
  * @param {Record<string,string>} dict
  */
-export function registerDictionary(lang, dict) {
+export function registerDictionary(lang: string, dict: Record<string, string>) {
   if (!LANGS.includes(lang)) throw new Error(`不支持的语言：${lang}`)
   const missing = zhKeys.filter((key) => typeof dict[key] !== 'string')
   if (missing.length > 0) throw new Error(`${lang} 缺键：${missing.join(', ')}`)
@@ -93,7 +96,7 @@ export function registerDictionary(lang, dict) {
 }
 
 /** 取某语言在 Windows 下的进程名提示（文案里出现，需按平台正确）。 */
-export function detectLang(candidates = process.env, systemLocale = safeSystemLocale()) {
+export function detectLang(candidates: NodeJS.ProcessEnv = process.env, systemLocale: string = safeSystemLocale()) {
   const explicit = String(candidates.DSH_COOKIE_LANG || candidates.DSH_LANG || '').trim()
   if (explicit) return normalize(explicit)
   const fromEnv = String(candidates.LC_ALL || candidates.LC_MESSAGES || candidates.LANG || '').trim()
@@ -110,7 +113,7 @@ function safeSystemLocale() {
 }
 
 /** BCP-47 → 我们支持的 9 个短码；认不出来就落 zh（本工具的原生语言）。 */
-export function normalize(tag) {
+export function normalize(tag: string) {
   const raw = String(tag || '').toLowerCase()
   // POSIX 中性 locale（C / C.UTF-8 / POSIX）不是中文环境，落英文比落中文合理。
   if (/^(c|posix)(\.[\w-]+)?$/.test(raw)) return 'en'
@@ -119,7 +122,7 @@ export function normalize(tag) {
 }
 
 /** 退出客户端的平台化指引。 */
-export function exitFor(platform, t) {
+export function exitFor(platform: string, t: (key: ZhKey) => string) {
   if (platform === 'darwin') return t('exitMac')
   if (platform === 'win32') return t('exitWin')
   return t('exitLinux')
@@ -129,12 +132,12 @@ export function exitFor(platform, t) {
  * 造一个翻译函数：{name} 形式的插值，缺键回落 zh 原文。
  * @param {string} lang
  */
-export function translator(lang) {
+export function translator(lang: string) {
   const dict = dictionaries[lang] ?? zh
-  return (key, vars) => fill(dict[key] ?? zh[key] ?? key, vars)
+  return (key: string, vars?: Vars) => fill(dict[key] ?? (zh as Record<string, string>)[key] ?? key, vars)
 }
 
-function fill(text, vars) {
+function fill(text: string, vars: Vars) {
   if (vars === undefined || vars === null) return text
-  return text.replace(/\{(\w+)\}/g, (whole, name) => (name in vars ? String(vars[name]) : whole))
+  return text.replace(/\{(\w+)\}/g, (whole: string, name: string) => (name in vars ? String(vars[name]) : whole))
 }
