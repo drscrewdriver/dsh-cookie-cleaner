@@ -1,7 +1,7 @@
 // 借句柄快照阶梯的启用判据：宿主进程内才开，独立 node（测试/脚本）关掉。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { shouldUseLiveLadder } from '../src/index.js'
+import { shouldUseLiveLadder } from '../lib/index.js'
 
 test('Electron 主进程启用阶梯', () => {
   assert.equal(shouldUseLiveLadder({}, { type: 'browser', versions: {} }), true)

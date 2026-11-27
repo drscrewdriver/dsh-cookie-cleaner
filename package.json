@@ -1,6 +1,6 @@
 {
   "name": "dsh-cookie-cleaner",
-  "version": "0.7.4",
+  "version": "0.8.0-rc.1",
   "description": "Fixes the 'desktop welcome: Web authentication failed' (HTTP 431) launch failure caused by dsh-auth-* cookie pile-up in the desktop client's Chromium cookie store (random port per launch, ~70 entries overflow the 16KB header cap). Reports leftover entries with the estimated request-header occupancy and how much room is left before 431, and ships a standalone command that purges them once the client is fully closed (backup + atomic transaction, credentials/sessions/plugin config untouched); the settings panel audits your profile's cordis.patch.yml and one-click fixes connection.cookieMaxAgeDays (cookie lifetime, revertible). See README for usage.",
   "type": "module",
   "license": "MIT",
@@ -13,13 +13,13 @@
     "access": "public",
     "tag": "latest"
   },
-  "main": "src/index.js",
+  "main": "lib/index.js",
   "bin": {
-    "dsh-cookie-cleaner": "src/cli.js"
+    "dsh-cookie-cleaner": "lib/cli.js"
   },
   "exports": {
-    ".": "./src/index.js",
-    "./core": "./src/core.js",
+    ".": "./lib/index.js",
+    "./core": "./lib/core.js",
     "./client": "./lib/client.js",
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
@@ -64,10 +64,13 @@
   "scripts": {
     "sync-hosts": "node scripts/sync-hosts.mjs",
     "gen-locales": "node scripts/gen-locales.mjs",
-    "build": "tsdown",
-    "typecheck": "tsc -p tsconfig.json",
+    "build": "npm run build:host && tsdown",
+    "build:host": "tsc -p tsconfig.host.json",
+    "typecheck": "tsc -p tsconfig.host.json --noEmit && tsc -p tsconfig.client.json",
     "test": "node --test \"tests/*.test.js\"",
+    "pretest": "npm run build:host",
     "lint": "eslint .",
+    "verify:lib": "git diff --exit-code -- lib",
     "gate": "node scripts/sync-hosts.mjs --check && node scripts/gen-locales.mjs --check && npm run lint && npm run typecheck && npm run build && npm test",
     "prepack": "npm run build && npm run gate"
   },
@@ -89,6 +92,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.7",
     "@types/react": "^19.3.0",
     "eslint": "^10.11.0",
     "globals": "^17.12.0",

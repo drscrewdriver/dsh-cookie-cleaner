@@ -1,5 +1,6 @@
 # CI baseline for dsh-cookie-cleaner.
-# Generated 2026-11-05. Chain: install -> typecheck -> lint -> test -> build.
+# Generated 2026-11-05. Chain: install -> build -> typecheck -> lint -> test.
+# build 前置：host 半 emit 到 lib/、client 半 tsdown，测试读构建产物（../lib/）。
 # Rationale: this repo is an owned DSH plugin and previously had no workflow;
 # publish.yml is intentionally NOT included (npm secret is not uploaded to
 # GitHub Actions; releases stay manual until Trusted Publishing is configured).
@@ -25,7 +26,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: npm run build
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      - run: npm run build
+      - run: npm run verify:lib

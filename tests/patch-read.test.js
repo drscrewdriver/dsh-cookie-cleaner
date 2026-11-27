@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { findOverrideRow, insertedIds, mentionsId, parsePatchText } from '../src/patch-read.js'
+import { findOverrideRow, insertedIds, mentionsId, parsePatchText } from '../lib/patch-read.js'
 
 const REAL = `# Your patch layer for this dsh profile, applied after every bundle layer:
 # a top-level YAML array of loader patch entries.

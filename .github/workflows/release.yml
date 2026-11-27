@@ -67,10 +67,10 @@ jobs:
       - name: 门禁
         run: |
           set -euo pipefail
+          npm run build
           npm run typecheck
           npm run lint
           npm test
-          npm run build
 
       # ④ 入包清单断言（防漏文件 / 防发错来源）
       - name: 打包清单

@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
-const CLI = path.join(ROOT, 'src', 'cli.js')
+const CLI = path.join(ROOT, 'lib', 'cli.js')
 
 function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cli-e2e-'))

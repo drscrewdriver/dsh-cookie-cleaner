@@ -8,9 +8,9 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { LANGS, detectLang, dictionaries, exitFor, normalize, registerDictionary, translator, zh, zhKeys } from '../src/i18n.js'
-import { exitInstruction, setLang } from '../src/core.js'
-import { cookieCleanerCommandText } from '../src/report.js'
+import { LANGS, detectLang, dictionaries, exitFor, normalize, registerDictionary, translator, zh, zhKeys } from '../lib/i18n.js'
+import { exitInstruction, setLang } from '../lib/core.js'
+import { cookieCleanerCommandText } from '../lib/report.js'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 
@@ -143,7 +143,7 @@ function describeStatEn(stat) {
   return describeStat(stat)
 }
 
-const coreRef = await import('../src/core.js')
+const coreRef = await import('../lib/core.js')
 
 test('exitFor 与 exitInstruction 对同一平台给出一致文本', () => {
   for (const platform of ['win32', 'darwin', 'linux']) {

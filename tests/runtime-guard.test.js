@@ -18,7 +18,7 @@ import http from 'node:http'
 import crypto from 'node:crypto'
 import { test } from 'node:test'
 
-import { installRuntimeGuard, cookieNameOf, DEFAULTS, LIMITS, MAX_RETIRE_PER_RESPONSE } from '../src/runtime-guard.js'
+import { installRuntimeGuard, cookieNameOf, DEFAULTS, LIMITS, MAX_RETIRE_PER_RESPONSE } from '../lib/runtime-guard.js'
 
 const PREFIX = 'dsh-auth-'
 

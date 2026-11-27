@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0-rc.1 (2026-11-28)
+
+**构建形态切换：宿主半入口迁至 `lib/`（零行为变化）。**
+
+- 新增 `tsconfig.host.json`（NodeNext / `rootDir: src` / `outDir: lib` / `allowJs` / `checkJs:false` / `strict`），tsc 把 `src/*.js|ts` emit 到 `lib/`；`lib/` 文件数由 2 → 19（含 client.js/map）。
+- `tsconfig.json` 拆为基线 + `tsconfig.client.json`（浏览器半 `noEmit`）。`typecheck` = host `--noEmit` + client；`build` = `build:host` + tsdown；新增 `pretest = build:host`、`verify:lib`。
+- 发布入口迁移：`main`/`exports["."]`/`exports["./core"]`/`bin` 与 `dsh.plugin.json#main` 由 `src/` 改指 `lib/`；`src/` 仍随包分发供源码阅读。
+- 18 个测试文件说明符 `../src/` → `../lib/`（读构建产物）；CLI shebang 实测保留。CI/`release.yml` 门禁顺序改为 `build → typecheck → lint → test`，并加 `git diff --exit-code -- lib` 产物对拍。
+- 无功能/文案变化；gate 与基线一致（222 pass / 1 skip / 0 fail）。
+
 ## 0.7.2 (2026-11-26)
 
 **设置卡底栏 Star 快车道：★ 直接打开仓库页（不再只静默收起），隐藏独立成 ×。**

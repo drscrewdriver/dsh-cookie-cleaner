@@ -31,8 +31,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from 'node:test'
-import * as plugin from '../src/index.js'
-import { snapshotFile } from '../src/patch-guard.js'
+import * as plugin from '../lib/index.js'
+import { snapshotFile } from '../lib/patch-guard.js'
 
 /** 宿主安装位候选：显式 env > node 同级/系统前缀的全局 node_modules（不算 npm）。 */
 function quickRoots() {

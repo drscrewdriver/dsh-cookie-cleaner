@@ -11,8 +11,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { createPatchGuard } from '../src/patch-guard.js'
-import { patchReportText } from '../src/report.js'
+import { createPatchGuard } from '../lib/patch-guard.js'
+import { patchReportText } from '../lib/report.js'
 
 // 路盘符必须用**本平台**分隔符拼：守卫里用的是 path.join，测试给 POSIX 风格 key
 // 会在 Windows 上对不上（`/h/cordis.patch.yml` ≠ `/h\cordis.patch.yml`），把真代码误判成 bug。

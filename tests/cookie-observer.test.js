@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { cookieNameOf, installCookieObserver, observeCookieHeader } from '../src/runtime-guard.js'
+import { cookieNameOf, installCookieObserver, observeCookieHeader } from '../lib/runtime-guard.js'
 
 const NAME = cookieNameOf('http:', '127.0.0.1:3090')
 const OTHER = cookieNameOf('http:', '127.0.0.1:3091')

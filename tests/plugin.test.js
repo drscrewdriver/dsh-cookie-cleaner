@@ -8,9 +8,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
-import * as plugin from '../src/index.js'
-import { statCookies, setLang } from '../src/core.js'
-import { cookieCleanerCommandText } from '../src/report.js'
+import * as plugin from '../lib/index.js'
+import { statCookies, setLang } from '../lib/core.js'
+import { cookieCleanerCommandText } from '../lib/report.js'
 import { HOSTS, ENGINES_RANGE, PEER_RANGE } from '../scripts/hosts.mjs'
 
 // 钉住输出语言：这些断言校的是中文文案，靠探测会在 LANG=C.UTF-8 的机器（如 WSL）上翻英文。
@@ -181,10 +181,10 @@ test('降级文案跟平台走：mac/linux 不会出现「托盘」这种不存�
 })
 
 test('cli.js 带 shebang 且已登记为 npm bin', () => {
-  const cli = fs.readFileSync(path.join(ROOT, 'src', 'cli.js'), 'utf8')
+  const cli = fs.readFileSync(path.join(ROOT, 'lib', 'cli.js'), 'utf8')
   assert.ok(cli.startsWith('#!/usr/bin/env node'), 'bin 脚本必须以 shebang 开头')
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
-  assert.equal(pkg.bin['dsh-cookie-cleaner'], 'src/cli.js')
+  assert.equal(pkg.bin['dsh-cookie-cleaner'], 'lib/cli.js')
 })
 
 

@@ -9,7 +9,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canCleanLegacy, classifyLegacyPort, findLegacyInjection, supportsLegacyCleanup, withoutLegacyInjection } from '../src/legacy-injection.js'
+import { canCleanLegacy, classifyLegacyPort, findLegacyInjection, supportsLegacyCleanup, withoutLegacyInjection } from '../lib/legacy-injection.js'
 
 const expr = (text) => ({ __jsExpr: text })
 

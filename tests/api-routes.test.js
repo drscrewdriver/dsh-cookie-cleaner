@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { NS, bridgeRoutesFor, registerPatchRoutes } from '../src/api-routes.js'
+import { NS, bridgeRoutesFor, registerPatchRoutes } from '../lib/api-routes.js'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 

@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "rootDir": "src",
+    "outDir": "lib",
+    "strict": true,
+    "declaration": false,
+    "sourceMap": false,
+    "allowJs": true,
+    "checkJs": false,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": ["node"]
+  },
+  "//": [
+    "宿主半构建/类型面：src 顶层 .js|ts → lib/（tsc emit，保结构、多入口，不做 bundle）。",
+    "过渡期 allowJs:true + checkJs:false 让尚未改名的 .js 原样透传，rc.6 收口时删除。",
+    "src/client/** 不在此列——浏览器半由 tsdown 单独打包成 lib/client.js。",
+    "../x.js 相对说明符保持不变：TS 解析到 .ts 源，emit 后仍是 ./x.js。"
+  ],
+  "include": ["src/*.js", "src/*.ts"]
+}

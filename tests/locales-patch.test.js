@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PATCH_CODES, PATCH_LANGS, PATCH_TEXT, patchText } from '../src/locales-patch.js'
+import { PATCH_CODES, PATCH_LANGS, PATCH_TEXT, patchText } from '../lib/locales-patch.js'
 
 const HANAKANA = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/
 const LATIN = ['en', 'fr', 'de', 'it', 'ru', 'es']

@@ -8,7 +8,7 @@ import path from 'node:path'
 import test from 'node:test'
 import {
   MANAGED_ROWS, aggregateAll, assessRow, isExpression, nextConfigFor, renderPlanBlock,
-} from '../src/patch-model.js'
+} from '../lib/patch-model.js'
 
 const SRC = path.resolve(import.meta.dirname, '..', 'src')
 

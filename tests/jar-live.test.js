@@ -18,8 +18,8 @@ import {
   readProcessEntry, isTargetProcess, handleEntriesFor, normalizeHandlePath, borrowBytes,
   snapshotThroughHandle,
   prioritizePids, imageBaseName,
-} from '../src/jar-live.js'
-import { statCookiesLive } from '../src/core.js'
+} from '../lib/jar-live.js'
+import { statCookiesLive } from '../lib/core.js'
 
 const APP_DIR = 'C:\\Users\\tester\\AppData\\Local\\Programs\\DeepSeek Harness'
 

@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AUTH_COOKIE_PREFIX, buildDeleteStatement, candidateCookieDbs, exitInstruction, formatChromiumTimestamp } from '../src/core.js'
+import { AUTH_COOKIE_PREFIX, buildDeleteStatement, candidateCookieDbs, exitInstruction, formatChromiumTimestamp } from '../lib/core.js'
 
 const EPOCH_OFFSET = 11_644_473_600_000_000
 const PRODUCT_DIR_COUNT = 3
@@ -124,7 +124,7 @@ test('buildDeleteStatement 拒绝可疑的 host_key / 前缀', () => {
 })
 
 // ── v0.7.0：官方清理探测（决定插件是「让位」还是「兜底」）────────────────
-import { detectNativeCleanup, scanBinaryFor } from '../src/core.js'
+import { detectNativeCleanup, scanBinaryFor } from '../lib/core.js'
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

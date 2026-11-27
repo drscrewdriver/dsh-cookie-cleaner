@@ -11,8 +11,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import * as plugin from '../src/index.js'
-import { setLang } from '../src/core.js'
+import * as plugin from '../lib/index.js'
+import { setLang } from '../lib/core.js'
 
 // 断言的是中文文案，语言必须钉住（否则在 LANG=C.UTF-8 的机器上测的是宿主 locale）
 setLang('zh')

@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
-import { CookieBusyError, MAX_HEADER_BYTES, buildDeleteStatement, classifyOpenFailure, cleanCookies, describeStat, exitInstruction, headerOccupancy, resolveCookieDbs, setLang, statCookies } from '../src/core.js'
+import { CookieBusyError, MAX_HEADER_BYTES, buildDeleteStatement, classifyOpenFailure, cleanCookies, describeStat, exitInstruction, headerOccupancy, resolveCookieDbs, setLang, statCookies } from '../lib/core.js'
 
 const EPOCH_OFFSET = 11_644_473_600_000_000
 const MICRO = (ms) => ms * 1000 + EPOCH_OFFSET
