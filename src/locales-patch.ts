@@ -13,7 +13,7 @@
 export const PATCH_LANGS = Object.freeze(['zh', 'en', 'ja', 'ko', 'fr', 'de', 'it', 'ru', 'es'])
 
 /** 九语并排构造器：一行的顺序就是 PATCH_LANGS 的顺序。 */
-const t = (zh, en, ja, ko, fr, de, it, ru, es) => Object.freeze({ zh, en, ja, ko, fr, de, it, ru, es })
+const t = (zh: string, en: string, ja: string, ko: string, fr: string, de: string, it: string, ru: string, es: string) => Object.freeze({ zh, en, ja, ko, fr, de, it, ru, es })
 
 /** 判定码 → 说明。参数在 `{}` 内。 */
 export const PATCH_CODES = Object.freeze({
@@ -194,12 +194,12 @@ export const PATCH_TEXT = Object.freeze({
  * @param {string} lang
  * @param {Record<string, unknown>} [params]
  */
-export function patchText(bucket, key, lang, params = {}) {
-  const table = bucket === 'code' ? PATCH_CODES : PATCH_TEXT
+export function patchText(bucket: 'code' | 'text', key: string, lang: string, params: Record<string, unknown> = {}): string {
+  const table = (bucket === 'code' ? PATCH_CODES : PATCH_TEXT) as unknown as Record<string, Record<string, string>>
   const entry = table[key]
   if (entry === undefined) return `${key}`
   const raw = entry[lang] ?? entry.zh
-  return String(raw).replace(/\{(\w+)\}/g, (_m, name) => {
+  return String(raw).replace(/\{(\w+)\}/g, (_m: string, name: string) => {
     const value = params[name]
     if (value === undefined) return `{${name}}`
     return Array.isArray(value) ? value.join(', ') : String(value)

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0-rc.5 (2026-11-28)
+
+**文案层 TS 化（行为零变化）：locales-advise-owner / locales-dict / locales-dict2 / locales-patch → `.ts`。至此 host 半 17 个文件全部 `.ts`，`src/*.js` 归零。**
+
+- `locales-patch.ts` 的九语构造器 `t(...)` 标注 9 个 `string` 入参；`patchText(bucket:'code'|'text', key, lang, params)` 接上类型，内部表受控 `as unknown as Record<string, Record<string,string>>` 索引。
+- `locales-advise-owner.ts` 的 `@type {Record<string,string>}` JSDoc 在 `.ts` 下直接生效；`locales-dict(.2).ts` 的 `registerDictionary('xx', {...})` 字面量自动满足 `Record<string,string>` 形参。
+- client 半（5 ts + 1 tsx）本就 0 个显式 `any`，slot props 已显式化；`src/client/locales.ts` 跨半引入 `../locales-patch.js` 在 bundler 解析下自动命中 `.ts` 源，tsdown 产物对拍正常。
+- strict host+client typecheck 0 错；gate 223 pass / 1 skip / 0 fail；`git diff --exit-code -- lib` 为 0。
+
 ## 0.8.0-rc.4 (2026-11-28)
 
 **外壳与 CLI TS 化（行为零变化）：index / api-routes / cli / settings-waist → `.ts`。**
