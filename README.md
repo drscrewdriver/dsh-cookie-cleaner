@@ -1,5 +1,9 @@
 # dsh-cookie-cleaner
 
+<p align="center" dir="auto">
+  <a href="https://dshfind.com/zh/plugins/drscrewdriver/dsh-cookie-cleaner?ref=badge" rel="nofollow"><img src="https://raw.githubusercontent.com/drscrewdriver/dsh-cookie-cleaner/HEAD/assets/dshfind-card.svg" alt="dshfind - dsh-cookie-cleaner" data-canonical-src="https://dshfind.com/api/badge/drscrewdriver/dsh-cookie-cleaner" style="max-width: 100%;"></a>
+</p>
+
 清理 DSH（DeepSeek Harness）**桌面客户端** cookie 库里堆积的本地登录凭据 cookie（`dsh-auth-*`），
 解决的现象是启动报 `desktop welcome: Web authentication failed`（HTTP 431，约 70 次随机端口启动后必现，见下文因果链），
 并把「为什么**直连 SQLite 那条清理路径**只能在客户端关闭时进行」讲清楚——不用每次再去问一遍 AI。
