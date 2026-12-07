@@ -72,7 +72,9 @@
     "lint": "eslint .",
     "verify:lib": "git diff --exit-code -- lib",
     "gate": "node scripts/sync-hosts.mjs --check && node scripts/gen-locales.mjs --check && npm run lint && npm run typecheck && npm run build && npm test",
-    "prepack": "npm run build && npm run gate"
+    "prepack": "npm run build && npm run gate",
+    "check:version": "node scripts/star-version.mjs --check",
+    "prebuild": "node scripts/star-version.mjs"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.18.4"
