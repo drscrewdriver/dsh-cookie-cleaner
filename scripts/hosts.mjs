@@ -37,13 +37,14 @@ export const HOSTS = [
   '0.2.1-rc.5',
   // 0.2.2 line
   '0.2.2-rc.1',
+  '0.3.0-alpha.1', '0.3.0-rc.1',
 ]
 
 /**
  * 唯一宿主声明串（2026-11-14 形状统一）：engines.dsh 两处写点与全部 dsh-* peer 共用；
- * 下限＝HOSTS 起点，上限 `<0.3.0-0`（`-0` 堵住 0.3.0-rc.* 泄漏）。
+ * 下限＝HOSTS 起点，上限 `<0.4.0-0`（`-0` 堵住 0.4.0-rc.* 泄漏）。
  */
-export const ENGINES_RANGE = `>=${HOSTS[0]} <0.3.0-0`
+export const ENGINES_RANGE = `>=${HOSTS[0]} <0.4.0-0`
 
 /** 每个宿主线的兼容判定。 */
 export const STATUS = 'compatible'
