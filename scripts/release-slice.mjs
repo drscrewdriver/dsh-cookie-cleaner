@@ -345,12 +345,30 @@ function repairBuildArtifacts(label) {
   commit(`chore(build): sync the artifacts rebuilt by ${label}`);
 }
 
+/** A hand killed right after tagging leaves the tag on HEAD and nothing to commit;
+ *  re-tagging then aborts the whole slice. Treat that exact state as already done, and
+ *  treat a tag on any other commit as a hard conflict (never move a published tag). */
+function tagState(tag) {
+  const ref = capture('git', ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}`]);
+  if (ref.status !== 0) return 'absent';
+  const ancestor = capture('git', ['merge-base', '--is-ancestor', `refs/tags/${tag}`, 'HEAD']);
+  return ancestor.status === 0 ? 'behind-head' : 'elsewhere';
+}
+
 function commitAndTag(next) {
   run('git', ['add', '-A']);
   commit(`chore(release): ${next}`);
-  run('git', ['tag', `v${next}`]);
+  const tag = `v${next}`;
+  const state = tagState(tag);
+  if (state === 'behind-head') {
+    console.log(`tag ${tag} already sits behind HEAD — resuming a hand that was interrupted after tagging`);
+  } else if (state === 'elsewhere') {
+    die(`tag ${tag} already exists on another commit; refusing to move it`);
+  } else {
+    run('git', ['tag', tag]);
+  }
   const head = capture('git', ['rev-parse', '--short', 'HEAD']);
-  console.log(`committed + tagged v${next} @ ${head.out}`);
+  console.log(`committed + tagged ${tag} @ ${head.out}`);
 }
 
 // ---------------------------------------------------------------- resume
