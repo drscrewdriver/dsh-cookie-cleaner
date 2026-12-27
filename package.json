@@ -1,6 +1,6 @@
 {
   "name": "dsh-cookie-cleaner",
-  "version": "0.8.25",
+  "version": "0.8.26-rc.1",
   "description": "Fixes the 'desktop welcome: Web authentication failed' (HTTP 431) launch failure caused by dsh-auth-* cookie pile-up in the desktop client's Chromium cookie store (random port per launch, ~70 entries overflow the 16KB header cap). Reports leftover entries with the estimated request-header occupancy and how much room is left before 431, and ships a standalone command that purges them once the client is fully closed (backup + atomic transaction, credentials/sessions/plugin config untouched); the settings panel audits your profile's cordis.patch.yml and one-click fixes connection.cookieMaxAgeDays (cookie lifetime, revertible). See README for usage.",
   "type": "module",
   "license": "MIT",
@@ -59,7 +59,11 @@
         "0.2.1-rc.5": "compatible",
         "0.2.2-rc.1": "compatible",
         "0.3.0-alpha.1": "compatible",
-        "0.3.0-rc.1": "compatible"
+        "0.3.0-rc.1": "compatible",
+        "0.4.0-alpha.1": "compatible",
+        "0.4.0-alpha.2": "compatible",
+        "0.4.0-alpha.3": "compatible",
+        "0.4.0-rc.1": "compatible"
       }
     }
   },
@@ -86,8 +90,8 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.1 <5",
-    "@deepseek-ai/dsh-client-locale": ">=0.1.0-rc.2 <0.4.0-0",
-    "@deepseek-ai/dsh-client-ui-slots": ">=0.1.0-rc.2 <0.4.0-0"
+    "@deepseek-ai/dsh-client-locale": ">=0.1.0-rc.2 <0.5.0-0",
+    "@deepseek-ai/dsh-client-ui-slots": ">=0.1.0-rc.2 <0.5.0-0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-client-locale": {
@@ -121,7 +125,7 @@
   ],
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
-    "dsh": ">=0.1.0-rc.2 <0.4.0-0"
+    "dsh": ">=0.1.0-rc.2 <0.5.0-0"
   },
   "keywords": [
     "deepseek-harness",
